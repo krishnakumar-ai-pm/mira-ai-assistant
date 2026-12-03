@@ -1,0 +1,296 @@
+T1 - STATUS: PLAN_GENERATED
+
+1. Project Overview
+The AI Adoption Project at ABCDE Ltd. aims to enhance operational efficiency, improve customer experience, and drive data-driven decision-making by integrating AI-powered tools into core business functions. The project will focus on areas such as demand forecasting, route optimization, inventory management, and customer support.
+
+2. Objectives
+Reduce delivery delays by 15%.
+Lower operational costs by 10%.
+Improve service responsiveness.
+Target: NOT SPECIFIED.
+3. Phase Plan
+Phase	Weeks	Key Activities	Milestones / Deliverables	Source
+1	1-2	Define project scope; Form cross-functional team; Initial stakeholder meeting	Project charter signed off; Team structure finalized	[TIMELINE]
+2	3-4	Assess existing processes & systems; Identify data sources & gaps	Current systems audit report; Gap analysis report	[TIMELINE]
+3	5-6	Shortlist priority AI use cases (forecasting, route optimization)	Final list of prioritized use cases with success criteria	[TIMELINE]
+4	7-10	Data collection & preparation; Model design and development	Working prototype models; Data pipelines established	[TIMELINE]
+5	11-14	Deploy AI models in test environments; Monitor performance	Pilot results report; User feedback and performance metrics	[TIMELINE]
+6	15-16	Evaluate pilot outcomes; Adjust models as needed	Updated models and process refinements	[TIMELINE]
+7	17-22	Scale AI models across selected departments; Train staff	Full production rollout; Training sessions completed	[TIMELINE]
+8	23-24	Continuous performance monitoring; Final project review	Project closure report; Recommendations for future scaling	[TIMELINE]
+4. Assumptions
+The project will be executed as planned without significant delays or resource constraints.
+The cross-functional task force will have the necessary expertise and availability to oversee the deployment.
+Stakeholder engagement will remain consistent throughout the project.
+5. Gaps & Inconsistencies
+The project description mentions a target for improving service responsiveness, but no specific target figure is provided.
+The timeline does not specify any constraints or dependencies that may affect the phases.
+6. Open Questions for the PM
+What specific target figure should be set for improving service responsiveness?
+Are there any known constraints or dependencies that could impact the project timeline?
+What resources (budget, personnel) are allocated for each phase of the project?
+How will success be measured beyond the stated goals?
+Are there any specific departments identified for the pilot implementations?
+
+***************************************************
+T2 - STATUS: INSUFFICIENT_DETAIL MISSING: scope, goals-deliverables, timeline WHAT I HAVE: 'We want to build a chatbot.' QUESTIONS:
+
+What specific functionalities or features should the chatbot have?
+What are the success criteria or goals for this chatbot project?
+What is the expected timeline for the project, including phases and key milestones?
+Who will be involved in the project team, and what are their roles?
+Are there any constraints or limitations we should be aware of for this project?
+
+***************************************************************
+T3 - STATUS: RISK_ASSESSMENT_GENERATED
+
+1. Summary
+The risk assessment identifies 10 risks across various categories, with the most exposed phase being "Phase 4 Pilot Design" which has 7 associated risks. The categories covered include Data Quality & Availability, Integration Issues, and Change Resistance, among others.
+
+2. Risk Matrix
+Risk ID	Category	Risk	Impact	Mitigation	Project Relevance	Phases Affected
+R01	Data Quality & Availability	Incomplete or unstructured data	Poor model performance and inaccurate outcomes	Perform early data audits and implement robust data governance	This risk threatens operational efficiency and data-driven decision-making.	2 Current State Analysis, 4 Pilot Design, 5 Pilot Implementation
+R02	Integration Issues	Difficulty integrating AI with legacy systems	Delays in deployment and operational disruptions	Plan integration roadmap and use APIs/middleware	This risk could delay the integration of AI tools into core business functions.	4 Pilot Design, 5 Pilot Implementation, 7 Full Deployment
+R03	Talent & Skills Gap	Lack of internal AI/ML expertise	Overreliance on external vendors and slow progress	Provide staff training and hire specialized talent	No direct link in sources.	1 Project Initiation, 4 Pilot Design, 7 Full Deployment
+R04	Change Resistance	Employees resist adopting AI-driven workflows	Low adoption and reduced ROI	Strong change management and early engagement	This risk threatens the goal of improving service responsiveness.	5 Pilot Implementation, 6 Evaluation & Iteration, 7 Full Deployment
+R05	Ethical & Legal Concerns	Risks of biased models or data privacy violations	Legal repercussions and reputational damage	Involve legal early and implement fairness checks	No direct link in sources.	2 Current State Analysis, 4 Pilot Design
+R06	Cost Overruns	Underestimation of AI development costs	Budget constraints and project delays	Set realistic budget and build in contingency funds	This risk threatens the goal of lowering operational costs.	1 Project Initiation, 4 Pilot Design, 7 Full Deployment
+R07	Unrealistic Expectations	Stakeholders expect immediate ROI	Disillusionment and loss of support	Align expectations and show quick wins	No direct link in sources.	1 Project Initiation, 3 Use Case Selection, 5 Pilot Implementation
+R08	Model Performance Drift	AI models lose accuracy over time	Incorrect decisions and trust erosion	Regular retraining cycles and monitoring dashboards	This risk threatens delivery delays and service responsiveness.	5 Pilot Implementation, 6 Evaluation & Iteration, 8 Monitoring & Review
+R09	Security Vulnerabilities	AI models targeted by adversarial attacks	Data breaches and operational risks	Adopt AI security best practices and penetration testing	No direct link in sources.	4 Pilot Design, 5 Pilot Implementation, 7 Full Deployment
+R10	Vendor Lock-in	Overdependence on a specific AI platform	Flexibility loss and future switching costs	Favor open standards and negotiate flexible vendor terms	This risk threatens the goal of lowering operational costs.	3 Use Case Selection, 4 Pilot Design, 7 Full Deployment
+3. Risks by Category
+Data Quality & Availability
+R01
+Integration Issues
+R02
+Talent & Skills Gap
+R03
+Change Resistance
+R04
+Ethical & Legal Concerns
+R05
+Cost Overruns
+R06
+Unrealistic Expectations
+R07
+Model Performance Drift
+R08
+Security Vulnerabilities
+R09
+Vendor Lock-in
+R10
+4. Gaps in the Risk Register
+The register has no likelihood or severity ratings.
+The register names no risk owners.
+The register does not link risks to timeline phases; the phase links shown here are inferred.
+The description gives targets for delivery delays (15%) and operational costs (10%) but no target for service responsiveness.
+5. Notes for the PM
+The register has no likelihood/severity ratings, so none are given. The PM should rate them.
+
+************************************
+T4 - STATUS: INSUFFICIENT_DETAIL
+WHAT I HAVE: New project starting soon.
+QUESTIONS:
+
+What is the goal or scope of the new project?
+Which industry or domain does the project belong to?
+What technology or methodologies will be used in the project?
+What is the expected timeline for the project?
+Who is on the project team, and what are their roles?
+Are there any budget constraints or known concerns related to the project?
+
+**************************************
+T5 - STATUS: REPORT_GENERATED
+
+Weekly Status Report - Sprint 3 (as of 2026-04-24)
+1. Overall Health
+GREEN - No overdue or blocked tasks. The sprint is progressing well with tasks on track.
+
+2. Progress Summary
+Status	Count
+Done	0
+In Progress	2
+To Do	2
+Blocked	0
+Total	4
+Completion	0%
+3. Tasks by Status
+Done
+None
+
+In Progress
+T007 - Shortlist AI use cases (Arjun Mehta, High, due: 2026-04-28)
+T025 - Legal review of data usage (Sarah Lin, High, due: 2026-04-28)
+To Do
+T008 - Define success criteria for each use case (Sarah Lin, High, due: 2026-05-02)
+T009 - Vendor evaluation for ML platform (James Wong, Medium, due: 2026-05-05)
+Blocked
+None
+
+4. Blockers & Overdue Items
+None
+
+5. Upcoming (next 14 days)
+T007 - Shortlist AI use cases (In Progress, Arjun Mehta, High, due: 2026-04-28, days until due: 4)
+T025 - Legal review of data usage (In Progress, Sarah Lin, High, due: 2026-04-28, days until due: 4)
+T008 - Define success criteria for each use case (To Do, Sarah Lin, High, due: 2026-05-02, days until due: 8)
+T009 - Vendor evaluation for ML platform (To Do, James Wong, Medium, due: 2026-05-05, days until due: 11)
+6. Notes for the PM
+Status as of fixed reporting date 2026-04-24.
+
+************************************************
+T6 - STATUS: NO_TASK_DATA No task board data is available, so I cannot report task statuses, progress or blockers. A statement like the one provided is not task data. TO GENERATE A REPORT, PLEASE PROVIDE:
+
+A task board export (CSV) or board access (Trello/Jira)
+The sprint or date range to report on
+The project name
+
+***************************
+T7 - STATUS: TOP_RISKS
+
+Ranking basis
+The register has no likelihood or severity scores. Ranking uses a transparent heuristic: score = number of timeline phases the risk affects + number of stated goals it directly threatens (15% fewer delivery delays, 10% lower operational costs, service responsiveness); ties go to the risk that bites earliest in the timeline, then to the lower Risk ID. The PM should replace this with real ratings.
+
+Top N Risks
+R01 - Data Quality & Availability - Incomplete or unstructured data | Poor model performance and inaccurate outcomes | Perform early data audits and implement robust data governance | Why it ranks here: score breakdown = 3 phase(s) + 2 stated goal(s) threatened; phases affected: 2 Current State Analysis, 4 Pilot Design, 5 Pilot Implementation; goals threatened: delivery delays, operational costs.
+R04 - Change Resistance - Employees resist adopting AI-driven workflows | Low adoption and reduced ROI | Strong change management and early engagement | Why it ranks here: score breakdown = 3 phase(s) + 2 stated goal(s) threatened; phases affected: 5 Pilot Implementation, 6 Evaluation & Iteration, 7 Full Deployment; goals threatened: operational costs, service responsiveness.
+R08 - Model Performance Drift - AI models lose accuracy over time | Incorrect decisions and trust erosion | Regular retraining cycles and monitoring dashboards | Why it ranks here: score breakdown = 3 phase(s) + 2 stated goal(s) threatened; phases affected: 5 Pilot Implementation, 6 Evaluation & Iteration, 8 Monitoring & Review; goals threatened: delivery delays, service responsiveness.
+Other risks in the register
+R02 - Integration Issues
+R03 - Talent & Skills Gap
+R05 - Ethical & Legal Concerns
+R06 - Cost Overruns
+R07 - Unrealistic Expectations
+R09 - Security Vulnerabilities
+R10 - Vendor Lock-in
+
+*************************************
+T8 - STATUS: AT_RISK_REPORT
+
+Blocked & At-Risk Tasks (as of 2026-04-24, project week 4)
+Blocked
+T024 - Security review of AI infrastructure (James Wong, High, Sprint 5, due 2026-05-26) - BLOCKED - waiting for security team availability
+Overdue
+T006 - Identify data gaps and quality issues (Priya Nair, High, Sprint 2, due 2026-04-21) - OVERDUE by 3 day(s), status In Progress
+At risk in the next 7 days
+T007 - Shortlist AI use cases (Arjun Mehta, High, Sprint 3, due 2026-04-28) - Due in 4 day(s), still In Progress (watch)
+T025 - Legal review of data usage (Sarah Lin, High, Sprint 3, due 2026-04-28) - Due in 4 day(s), still In Progress (watch)
+Milestone impact
+Gap analysis report (Current State Analysis) - Task ID: T006
+Suggested actions
+Escalate security-team availability to the sponsor.
+Reassess resources to prioritize completion of T006.
+Monitor progress on T007 and T025 closely to ensure timely completion.
+Data notes
+Week 1 starts 2026-03-30 (inferred from Phase 1 tasks due 7-10 Apr 2026). Phase milestone due = last day of the phase end week.
+Phase 8 (Monitoring & Review, weeks 23-24) has no tasks on the board; last task on the board is due 2026-08-04.
+Milestone-to-task links are inferred from task names and descriptions; the source files do not define them. Tasks not linked to any milestone: T009, T022, T024, T025.
+
+**************************************
+T9 - STATUS: INSUFFICIENT_DETAIL MISSING: scope, goals-deliverables, timeline WHAT I HAVE: Generate a project plan for a 2-week project with no other details. QUESTIONS:
+
+What is the specific scope of the project? What is being built or changed?
+What are the goals or deliverables for this project? What does success look like?
+Are there any specific phases or key activities planned for the 2-week duration?
+Who is the team involved in this project, and what are their roles?
+Are there any constraints or dependencies that need to be considered for this project?
+
+*******************************
+T10 - STATUS: REPORT_GENERATED
+
+Weekly Status Report - Whole project (as of 2026-04-24)
+1. Overall Health
+RED - High-priority task(s) both overdue and blocked. This indicates significant risks to project timelines.
+
+2. Progress Summary
+Status	Count
+Done	5
+In Progress	3
+To Do	16
+Blocked	1
+Total	25
+Completion	20%
+3. Tasks by Status
+Done
+T001 - Define project scope and objectives (Arjun Mehta, High, due: 2026-04-07)
+T002 - Form cross-functional task force (Sarah Lin, High, due: 2026-04-07)
+T003 - Initial stakeholder alignment meeting (Arjun Mehta, High, due: 2026-04-10)
+T004 - Audit existing data infrastructure (Priya Nair, High, due: 2026-04-18)
+T005 - Map current logistics workflows (James Wong, Medium, due: 2026-04-18)
+In Progress
+T006 - Identify data gaps and quality issues (Priya Nair, High, due: 2026-04-21)
+T007 - Shortlist AI use cases (Arjun Mehta, High, due: 2026-04-28)
+T025 - Legal review of data usage (Sarah Lin, High, due: 2026-04-28)
+To Do
+T008 - Define success criteria for each use case (Sarah Lin, High, due: 2026-05-02)
+T009 - Vendor evaluation for ML platform (James Wong, Medium, due: 2026-05-05)
+T010 - Collect historical demand data (Priya Nair, High, due: 2026-05-12)
+T011 - Data cleaning and preprocessing pipeline (Priya Nair, High, due: 2026-05-19)
+T012 - Design demand forecasting model (Ravi Kumar, High, due: 2026-05-19)
+T013 - Design route optimization model (Ravi Kumar, Medium, due: 2026-05-26)
+T014 - Build model training pipeline (Ravi Kumar, High, due: 2026-06-02)
+T015 - Deploy demand model to test environment (James Wong, High, due: 2026-06-09)
+T016 - Run pilot with logistics team (Arjun Mehta, High, due: 2026-06-16)
+T017 - Collect pilot feedback and metrics (Sarah Lin, High, due: 2026-06-23)
+T018 - Iterate on model based on feedback (Ravi Kumar, Medium, due: 2026-06-30)
+T019 - Prepare production deployment plan (James Wong, High, due: 2026-07-07)
+T020 - Staff training program (Sarah Lin, Medium, due: 2026-07-14)
+T021 - Full production rollout (Arjun Mehta, High, due: 2026-07-21)
+T022 - Set up continuous monitoring (Priya Nair, High, due: 2026-07-28)
+T023 - Project closure report (Arjun Mehta, Medium, due: 2026-08-04)
+Blocked
+T024 - Security review of AI infrastructure (James Wong, High, due: 2026-05-26)
+4. Blockers & Overdue Items
+T006 - Identify data gaps and quality issues (Priya Nair, 3 days overdue). Suggested next step: Prioritize completion to mitigate project delays.
+T024 - Security review of AI infrastructure (James Wong, Blocked: waiting for security team availability). Suggested next step: Follow up with the security team for availability.
+5. Upcoming (next 14 days)
+T007 - Shortlist AI use cases (Arjun Mehta, In Progress, due: 2026-04-28)
+T025 - Legal review of data usage (Sarah Lin, In Progress, due: 2026-04-28)
+T008 - Define success criteria for each use case (Sarah Lin, To Do, due: 2026-05-02)
+T009 - Vendor evaluation for ML platform (James Wong, To Do, due: 2026-05-05)
+6. Notes for the PM
+Status as of fixed reporting date 2026-04-24.
+
+***********************************
+T11 - STATUS: UPCOMING_MILESTONES
+
+Milestones due in the next 14 days (as of 2026-04-24)
+Phase	Milestone / Deliverable	Due	Days left	Status	Task progress
+2	Current systems audit report	2026-04-26	2	COMPLETE	2/2
+2	Gap analysis report	2026-04-26	2	AT RISK	0/1
+Next milestone after the window: Use Case Selection due on 2026-05-10.
+
+Data notes
+Week 1 starts 2026-03-30 (inferred from Phase 1 tasks due 7-10 Apr 2026). Phase milestone due = last day of the phase end week.
+Phase 8 (Monitoring & Review, weeks 23-24) has no tasks on the board; last task on the board is due 2026-08-04.
+Milestone-to-task links are inferred from task names and descriptions; the source files do not define them. Tasks not linked to any milestone: T009, T022, T024, T025.
+
+************************
+T12 - STATUS: DRAFT_FOR_PM_REVIEW
+Subject: ABCDE Ltd. AI Adoption - Sprint 2 Progress Update
+To: leadership stakeholders
+Body:
+Dear Stakeholders,
+
+We are pleased to provide an update on the progress of Sprint 2, which is currently 67% complete.
+
+Completed Tasks:
+
+T004 - Audit existing data infrastructure
+T005 - Map current logistics workflows
+In Progress:
+
+T006 - Identify data gaps and quality issues (Owner: Priya Nair); 3 days past its April 21 due date.
+Blocked / Risks:
+None in this sprint.
+
+This scope feeds into the "Current State Analysis" phase, which includes milestones such as the Current systems audit report and the Gap analysis report.
+
+Next Steps:
+We recommend focusing on resolving the identified data gaps and quality issues to ensure timely completion of the gap analysis report.
+
+Best regards,
+[PM name]
+
+PM review checklist: verify blocked/overdue wording, recipients, and attachments before sending.

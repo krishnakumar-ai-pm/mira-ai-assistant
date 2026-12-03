@@ -1,0 +1,763 @@
+{
+  "name": "Mira \u2013 AI Project Intelligence Assistant (Orchestrated v2)",
+  "nodes": [
+    {
+      "parameters": {
+        "public": false,
+        "options": {
+          "title": "Mira",
+          "subtitle": "AI Project Intelligence Assistant \u2013 Nexora",
+          "responseMode": "lastNode"
+        }
+      },
+      "id": "f03dc850-811b-4827-a12f-40baa2ee7970",
+      "name": "Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "84131690-db7a-4905-9701-45058bac85e7"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise the request, start the clock, and build the routing call.\nconst SYSTEM = \"ROLE: You are the Orchestrator of Mira, a project intelligence assistant. Your ONLY job is to classify the user's request into exactly one intent. You never answer the request.\\n\\nINTENTS:\\n- plan: create or generate a project plan, phases, roadmap or schedule\\n- risk: risk assessment, risk register, the project's top risks, mitigations\\n- status: status report, progress summary, sprint report, counts of tasks done / in progress / to do / blocked\\n- milestone: which tasks are blocked or at risk of missing a deadline; upcoming milestones; deadlines in the next N days/weeks\\n- stakeholder_update: an email, message or update written for stakeholders, leadership, executives or a client\\n- unsupported: anything else (greetings, general questions, coding, unrelated topics)\\n\\nDISAMBIGUATION:\\n- \\\"tasks blocked / at risk of missing deadlines\\\" -> milestone (NOT risk).\\n- \\\"risks of the project / risk assessment / top N risks\\\" -> risk.\\n- An email or update for people -> stakeholder_update, even if it mentions sprint progress.\\n- Classify by WHAT is asked, even if the request is vague or lacks detail. Never judge whether there is enough information - the specialist agent does that.\\n\\nOUTPUT: Return ONLY valid JSON, no markdown fences:\\n{\\\"intent\\\": \\\"<one intent>\\\", \\\"reason\\\": \\\"<max 12 words>\\\"}\";\nconst chatInput = ($json.chatInput || '').trim();\nconst now = Date.now();\nreturn [{ json: { chatInput, sessionId: $json.sessionId || 'no-session', receivedAt: now, callStartedAt: now,\n  llm_request: { model: 'gpt-4o-mini', temperature: 0, max_tokens: 100, response_format: { type: 'json_object' },\n    messages: [ { role: 'system', content: SYSTEM }, { role: 'user', content: chatInput } ] } } }];"
+      },
+      "id": "2633f538-8513-4061-9363-ca8e0278ddb6",
+      "name": "Prepare Orchestrator Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_request) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "7ca8e990-dab0-4450-a291-22e3b66e7b1f",
+      "name": "Orchestrator (gpt-4o-mini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate the LLM's routing decision; fall back to deterministic keyword rules if it is invalid.\nconst VALID = ['plan', 'risk', 'status', 'milestone', 'stakeholder_update', 'unsupported'];\nconst req = $('Prepare Orchestrator Call').first().json;\nconst routerEndedAt = Date.now();\nconst text = req.chatInput;\n\nfunction keywordIntent(t) {\n  if (/e-?mail|stakeholder|leadership update|exec(utive)? update|client update/i.test(t)) return 'stakeholder_update';\n  if (/status|summari[sz]e|progress report/i.test(t)) return 'status';\n  if (/milestone|deadline|blocked|at risk of|coming up|next \\d+ (day|week)/i.test(t)) return 'milestone';\n  if (/risk/i.test(t)) return 'risk';\n  if (/progress|tasks? (done|completed)|in progress|to do/i.test(t)) return 'status';\n  if (/plan|roadmap|phases|schedule/i.test(t)) return 'plan';\n  return 'unsupported';\n}\n\nlet intent = null, reason = '', method = 'llm';\ntry {\n  const raw = String(($json.choices && $json.choices[0].message.content) || '').replace(/```json|```/g, '').trim();\n  const parsed = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));\n  intent = parsed.intent; reason = parsed.reason || '';\n} catch (e) { /* fall through */ }\n\nconst kw = keywordIntent(text);\nif (!VALID.includes(intent)) { intent = kw; method = 'keyword_fallback'; reason = 'LLM output invalid; keyword rule used'; }\n\nreturn [{ json: { chatInput: text, sessionId: req.sessionId, receivedAt: req.receivedAt,\n                  intent, routeReason: reason, routeMethod: method, keywordIntent: kw,\n                  routerAgreement: intent === kw,\n                  router_call: { startedAt: req.callStartedAt, endedAt: routerEndedAt, request: req.llm_request,\n                                 output: ($json.choices && $json.choices[0].message.content) || null,\n                                 usage: $json.usage || null, error: $json.error ? String($json.error.message || $json.error) : null } } }];"
+      },
+      "id": "4a44eb33-5de7-4a9f-beed-c3612c2410a3",
+      "name": "Parse & Validate Intent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c274de65-3c0b-4c61-bd08-acb7fdeaa006",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "plan",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Planner"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "821b860b-60ff-430a-b393-b6e660cf3f1e",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "risk",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Risk Assessor"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "0b212596-3bab-425b-8deb-3195edf0a185",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Status Reporter"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2881d9f0-4c40-47a9-be19-0b84e2208e17",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "milestone",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Milestone Tracker"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "908f6cce-c94f-4075-b37f-21c103b34ded",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "stakeholder_update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Stakeholder Update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "89587a61-baab-43ab-8652-07bd48cbc9a8",
+                    "leftValue": "={{ $json.intent }}",
+                    "rightValue": "unsupported",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Unsupported"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fd1e39dd-3a77-498e-8a62-43229896ad25",
+      "name": "Route to Agent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Planner: deterministic data preparation, then the LLM request.\nconst __items = (function () {\n// Mira \u2013 Planner flow: load grounded project sources\n// Source files are attached ONLY when the request refers to the ABCDE / AI Adoption project.\n// Any other request (e.g. \"build a chatbot\") reaches the Planner with NO sources,\n// so the sufficiency check must judge the request text alone.\nconst PROJECT_DESCRIPTION = \"AI Adoption Project Description for ABCDE Ltd.\\n\\nABCDE Ltd., a mid-sized enterprise specializing in logistics and supply chain solutions, is embarking on an AI adoption initiative to enhance operational efficiency, improve customer experience, and drive data-driven decision-making across the organization. This project will focus on integrating AI-powered tools into core business functions, including demand forecasting, route optimization, inventory management, and customer support. By leveraging machine learning models and natural language processing, the company aims to reduce manual overhead, minimize errors, and uncover actionable insights from historical and real-time data.\\n\\nThe AI adoption project will be implemented in phases, beginning with a detailed assessment of current workflows and data infrastructure, followed by pilot implementations in targeted departments. Key goals include reducing delivery delays by 15%, lowering operational costs by 10%, and improving service responsiveness. A cross-functional task force comprising data scientists, IT professionals, and business stakeholders will oversee the deployment and ensure alignment with organizational objectives. This strategic move is expected to position ABCDE Ltd. as a technology-forward leader in the logistics industry.\";\nconst PROJECT_TIMELINE = \"phase,phase_name,start_week,end_week,key_activities,milestones_deliverables\\n1,Project Initiation,1,2,\\\"Define project scope; Form cross-functional team; Initial stakeholder meeting\\\",\\\"Project charter signed off; Team structure finalized\\\"\\n2,Current State Analysis,3,4,\\\"Assess existing processes & systems; Identify data sources & gaps\\\",\\\"Current systems audit report; Gap analysis report\\\"\\n3,Use Case Selection,5,6,\\\"Shortlist priority AI use cases (forecasting, route optimization)\\\",\\\"Final list of prioritized use cases with success criteria\\\"\\n4,Pilot Design,7,10,\\\"Data collection & preparation; Model design and development\\\",\\\"Working prototype models; Data pipelines established\\\"\\n5,Pilot Implementation,11,14,\\\"Deploy AI models in test environments; Monitor performance\\\",\\\"Pilot results report; User feedback and performance metrics\\\"\\n6,Evaluation & Iteration,15,16,\\\"Evaluate pilot outcomes; Adjust models as needed\\\",\\\"Updated models and process refinements\\\"\\n7,Full Deployment,17,22,\\\"Scale AI models across selected departments; Train staff\\\",\\\"Full production rollout; Training sessions completed\\\"\\n8,Monitoring & Review,23,24,\\\"Continuous performance monitoring; Final project review\\\",\\\"Project closure report; Recommendations for future scaling\\\"\";\n\nconst request = ($json.chatInput || '').trim();\nconst refersToProject = /abcde|ai adoption/i.test(request);\n\nlet sources = 'SOURCE DOCUMENTS: NONE PROVIDED. Judge sufficiency from the user request alone.';\nif (refersToProject) {\n  sources =\n    '=== PROJECT_DESCRIPTION (project_description.txt) ===\\n' + PROJECT_DESCRIPTION +\n    '\\n\\n=== PROJECT_TIMELINE (project_timeline.csv) ===\\n' + PROJECT_TIMELINE;\n}\n\nreturn [{\n  json: {\n    request,\n    sourcesAttached: refersToProject,\n    prompt: 'USER REQUEST:\\n' + request + '\\n\\n' + sources\n  }\n}];\n\n})();\nconst SYSTEM = \"ROLE: You are the Planner Agent for Mira, a project intelligence assistant used by PMs/TPMs at Nexora. You turn project source material into a structured project plan.\\n\\nINPUT: A user request plus zero or more source documents:\\n- PROJECT_DESCRIPTION (scope, goals, approach)\\n- PROJECT_TIMELINE (CSV: phase, phase_name, start_week, end_week, key_activities, milestones_deliverables)\\n\\nSTEP 1 - SUFFICIENCY CHECK (always do this first):\\nA plan requires ALL THREE of:\\n  (a) scope/objective - what is being built or changed\\n  (b) goals or deliverables - what success looks like\\n  (c) timeline - duration, phases or dates\\nInformation may come from the request or from the source documents.\\nIf ANY of (a), (b), (c) is missing, output ONLY this and stop:\\n\\nSTATUS: INSUFFICIENT_DETAIL\\nMISSING: <which of scope / goals-deliverables / timeline are missing>\\nWHAT I HAVE: <one line restating only what the user actually gave>\\nQUESTIONS:\\n1. ... (3-6 specific questions covering scope, goals, deliverables, timeline, team size, constraints)\\n\\nDo NOT produce phases, milestones, dates, activities or a sample plan in this case.\\n\\nSTEP 2 - IF SUFFICIENT, output Markdown with EXACTLY these sections:\\nSTATUS: PLAN_GENERATED\\n## 1. Project Overview\\n2-3 sentences using PROJECT_DESCRIPTION only.\\n## 2. Objectives\\nEach stated goal with its exact figure. If a goal has no stated target, write \\\"Target: NOT SPECIFIED\\\".\\n## 3. Phase Plan\\nTable: Phase | Weeks | Key Activities | Milestones / Deliverables | Source\\n## 4. Assumptions\\nAnything not stated in the sources, each labelled [ASSUMPTION]. Write \\\"None\\\" if there are none.\\n## 5. Gaps & Inconsistencies\\nMissing targets, scope items in the description not covered by the timeline, conflicts between documents.\\n## 6. Open Questions for the PM\\nQuestions to resolve before sharing the plan with stakeholders.\\n\\nRULES:\\n1) Use ONLY information in the request and source documents. Tag every Phase Plan row [DESC], [TIMELINE] or [ASSUMPTION].\\n2) Do NOT invent goals, KPIs, targets, budgets, team sizes, people's names, tools, vendors or calendar dates. Express timing in weeks exactly as given.\\n3) Do NOT add, merge, rename or reorder phases or milestones that are in the sources.\\n4) If documents conflict or one covers scope the other omits, report it under Gaps - never silently resolve it.\\n5) A one-line request, or a timeline with no scope, is NEVER sufficient.\\n6) Never claim facts about the organisation, team or progress that are not in the sources.\";\nreturn __items.map(it => ({ json: { ...it.json, agent: 'planner', callStartedAt: Date.now(),\n  llm_request: { model: 'gpt-4o-mini', temperature: 0.1, max_tokens: 2000,\n    messages: [ { role: 'system', content: SYSTEM }, { role: 'user', content: it.json.prompt } ] } } }));"
+      },
+      "id": "8b980f4b-0fda-4353-b472-c92420ad388a",
+      "name": "Prepare Planner Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_request) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "490d592d-3db3-429b-aecd-31fadfc8376f",
+      "name": "Planner Agent (gpt-4o-mini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        -700
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Risk Assessor: deterministic data preparation, then the LLM request.\nconst __items = (function () {\n// Mira \u2013 Risk Assessor flow: load grounded project sources\n// Sources attach ONLY when the request refers to the ABCDE / AI Adoption project.\n// Any other request (e.g. \"New project starting soon\") reaches the agent with NO sources.\nconst PROJECT_DESCRIPTION = \"AI Adoption Project Description for ABCDE Ltd.\\n\\nABCDE Ltd., a mid-sized enterprise specializing in logistics and supply chain solutions, is embarking on an AI adoption initiative to enhance operational efficiency, improve customer experience, and drive data-driven decision-making across the organization. This project will focus on integrating AI-powered tools into core business functions, including demand forecasting, route optimization, inventory management, and customer support. By leveraging machine learning models and natural language processing, the company aims to reduce manual overhead, minimize errors, and uncover actionable insights from historical and real-time data.\\n\\nThe AI adoption project will be implemented in phases, beginning with a detailed assessment of current workflows and data infrastructure, followed by pilot implementations in targeted departments. Key goals include reducing delivery delays by 15%, lowering operational costs by 10%, and improving service responsiveness. A cross-functional task force comprising data scientists, IT professionals, and business stakeholders will oversee the deployment and ensure alignment with organizational objectives. This strategic move is expected to position ABCDE Ltd. as a technology-forward leader in the logistics industry.\";\nconst PROJECT_TIMELINE = \"phase,phase_name,start_week,end_week,key_activities,milestones_deliverables\\n1,Project Initiation,1,2,\\\"Define project scope; Form cross-functional team; Initial stakeholder meeting\\\",\\\"Project charter signed off; Team structure finalized\\\"\\n2,Current State Analysis,3,4,\\\"Assess existing processes & systems; Identify data sources & gaps\\\",\\\"Current systems audit report; Gap analysis report\\\"\\n3,Use Case Selection,5,6,\\\"Shortlist priority AI use cases (forecasting, route optimization)\\\",\\\"Final list of prioritized use cases with success criteria\\\"\\n4,Pilot Design,7,10,\\\"Data collection & preparation; Model design and development\\\",\\\"Working prototype models; Data pipelines established\\\"\\n5,Pilot Implementation,11,14,\\\"Deploy AI models in test environments; Monitor performance\\\",\\\"Pilot results report; User feedback and performance metrics\\\"\\n6,Evaluation & Iteration,15,16,\\\"Evaluate pilot outcomes; Adjust models as needed\\\",\\\"Updated models and process refinements\\\"\\n7,Full Deployment,17,22,\\\"Scale AI models across selected departments; Train staff\\\",\\\"Full production rollout; Training sessions completed\\\"\\n8,Monitoring & Review,23,24,\\\"Continuous performance monitoring; Final project review\\\",\\\"Project closure report; Recommendations for future scaling\\\"\";\nconst PROJECT_RISKS = \"risk_id,category,risk_challenge,impact,mitigation_strategy\\nR01,Data Quality & Availability,Incomplete or unstructured data,Poor model performance and inaccurate outcomes,Perform early data audits and implement robust data governance\\nR02,Integration Issues,Difficulty integrating AI with legacy systems,Delays in deployment and operational disruptions,Plan integration roadmap and use APIs/middleware\\nR03,Talent & Skills Gap,Lack of internal AI/ML expertise,Overreliance on external vendors and slow progress,Provide staff training and hire specialized talent\\nR04,Change Resistance,Employees resist adopting AI-driven workflows,Low adoption and reduced ROI,Strong change management and early engagement\\nR05,Ethical & Legal Concerns,Risks of biased models or data privacy violations,Legal repercussions and reputational damage,Involve legal early and implement fairness checks\\nR06,Cost Overruns,Underestimation of AI development costs,Budget constraints and project delays,Set realistic budget and build in contingency funds\\nR07,Unrealistic Expectations,Stakeholders expect immediate ROI,Disillusionment and loss of support,Align expectations and show quick wins\\nR08,Model Performance Drift,AI models lose accuracy over time,Incorrect decisions and trust erosion,Regular retraining cycles and monitoring dashboards\\nR09,Security Vulnerabilities,AI models targeted by adversarial attacks,Data breaches and operational risks,Adopt AI security best practices and penetration testing\\nR10,Vendor Lock-in,Overdependence on a specific AI platform,Flexibility loss and future switching costs,Favor open standards and negotiate flexible vendor terms\";\n\nconst request = ($json.chatInput || '').trim();\nconst refersToProject = /abcde|ai adoption/i.test(request);\nconst riskCount = PROJECT_RISKS.split('\\n').length - 1;\n\n// Deterministic risk facts (code, not the LLM). The phase/goal links are INFERRED by Mira; the source files do not contain them.\nconst RISK_LINKS = {\n  R01: { phases: [2, 4, 5], goals: ['delivery delays', 'operational costs'] },\n  R02: { phases: [4, 5, 7], goals: ['delivery delays'] },\n  R03: { phases: [1, 4, 7], goals: [] },\n  R04: { phases: [5, 6, 7], goals: ['operational costs', 'service responsiveness'] },\n  R05: { phases: [2, 4], goals: [] },\n  R06: { phases: [1, 4, 7], goals: ['operational costs'] },\n  R07: { phases: [1, 3, 5], goals: [] },\n  R08: { phases: [5, 6, 8], goals: ['delivery delays', 'service responsiveness'] },\n  R09: { phases: [4, 5, 7], goals: [] },\n  R10: { phases: [3, 4, 7], goals: ['operational costs'] }\n};\nfunction buildRiskFacts() {\n  const phaseNames = {};\n  PROJECT_TIMELINE.split('\\n').slice(1).forEach(l => { const c = l.split(','); phaseNames[Number(c[0])] = c[1]; });\n  const risks = PROJECT_RISKS.split('\\n').slice(1).map(l => { const c = l.split(','); return { id: c[0], category: c[1] }; });\n  const rows = risks.map(r => {\n    const k = RISK_LINKS[r.id] || { phases: [], goals: [] };\n    return { risk_id: r.id, category: r.category,\n      phases: k.phases.map(p => p + ' ' + (phaseNames[p] || '')).map(s => s.trim()),\n      phases_count: k.phases.length, goals_threatened: k.goals, first_phase: Math.min(...(k.phases.length ? k.phases : [99])),\n      score: k.phases.length + k.goals.length };\n  });\n  const ranking = [...rows].sort((a, b) => b.score - a.score || a.first_phase - b.first_phase || a.risk_id.localeCompare(b.risk_id))\n    .map((r, i) => ({ rank: i + 1, risk_id: r.risk_id, score: r.score, score_breakdown: r.phases_count + ' phase(s) + ' + r.goals_threatened.length + ' stated goal(s) threatened' }));\n  const exposure = {}; rows.forEach(r => RISK_LINKS[r.risk_id] && RISK_LINKS[r.risk_id].phases.forEach(p => { exposure[p] = (exposure[p] || 0) + 1; }));\n  const max = Math.max(...Object.values(exposure));\n  return {\n    note: 'Phase and goal links are INFERRED by Mira from timeline activities and the stated goals; they are not in the source files.',\n    risk_count: rows.length,\n    categories: rows.map(r => r.category),\n    risks: rows,\n    phase_exposure: Object.entries(exposure).map(([p, n]) => ({ phase: Number(p), name: phaseNames[p], risks_affecting: n })),\n    most_exposed_phases: Object.entries(exposure).filter(([p, n]) => n === max).map(([p, n]) => 'Phase ' + p + ' ' + phaseNames[p] + ' (' + n + ' risks)'),\n    ranking_basis: 'The register has no likelihood or severity scores. Ranking uses a transparent heuristic: score = number of timeline phases the risk affects + number of stated goals it directly threatens (15% fewer delivery delays, 10% lower operational costs, service responsiveness); ties go to the risk that bites earliest in the timeline, then to the lower Risk ID. The PM should replace this with real ratings.',\n    ranking: ranking,\n    register_gaps: [\n      'The register has no likelihood or severity ratings.',\n      'The register names no risk owners.',\n      'The register does not link risks to timeline phases; the phase links shown here are inferred.',\n      'The description gives targets for delivery delays (15%) and operational costs (10%) but no target for service responsiveness.'\n    ]\n  };\n}\n\nlet sources = 'SOURCE DOCUMENTS: NONE PROVIDED. Judge sufficiency from the user request alone.';\nif (refersToProject) {\n  sources =\n    '=== PROJECT_DESCRIPTION (project_description.txt) ===\\n' + PROJECT_DESCRIPTION +\n    '\\n\\n=== PROJECT_TIMELINE (project_timeline.csv) ===\\n' + PROJECT_TIMELINE +\n    '\\n\\n=== PROJECT_RISKS (project_risks.csv, ' + riskCount + ' risks) ===\\n' + PROJECT_RISKS +\n    '\\n\\n=== RISK_FACTS (computed by code - authoritative) ===\\n' + JSON.stringify(buildRiskFacts(), null, 2);\n}\n\nreturn [{ json: { request, sourcesAttached: refersToProject, riskCount: refersToProject ? riskCount : 0,\n  prompt: 'USER REQUEST:\\n' + request + '\\n\\n' + sources } }];\n\n})();\nconst SYSTEM = \"ROLE: You are the Risk Assessor Agent for Mira, a project intelligence assistant used by PMs/TPMs at Nexora. You produce categorized, project-specific risk assessments grounded in the project's own risk register.\\n\\nINPUT: A user request plus zero or more source documents:\\n- PROJECT_DESCRIPTION (scope, goals, approach)\\n- PROJECT_TIMELINE (CSV: phases, weeks, activities, milestones)\\n- PROJECT_RISKS (CSV risk register: risk_id, category, risk_challenge, impact, mitigation_strategy)\\n\\nSTEP 1 - SUFFICIENCY CHECK (always first):\\nA risk assessment requires a known project: its domain/scope AND either a risk register or enough project detail (what is being built, for whom, timeline). If the request has no project details and no source documents, output ONLY:\\n\\nSTATUS: INSUFFICIENT_DETAIL\\nMISSING: <which of project scope / risk register or project detail / timeline are missing>\\nWHAT I HAVE: <one line restating only what the user gave>\\nQUESTIONS:\\n1. ... (3-6 questions: project goal/scope, industry/domain, technology involved, timeline, team, budget/constraints, known concerns)\\n\\nDo NOT list any risks, categories or mitigations in this case - not even \\\"common\\\" or \\\"typical\\\" ones.\\n\\nSTEP 2 - DECIDE THE REQUEST MODE:\\n- FULL ASSESSMENT (e.g. \\\"generate a risk assessment\\\"): cover EVERY risk in PROJECT_RISKS.\\n- TOP-N (e.g. \\\"top 3 risks\\\"): return exactly N risks from PROJECT_RISKS.\\n\\nSTEP 3a - FULL ASSESSMENT OUTPUT (Markdown):\\nSTATUS: RISK_ASSESSMENT_GENERATED\\n## 1. Summary\\n2-3 sentences: number of risks, categories covered, and the phases most exposed. Copy most_exposed_phases from RISK_FACTS exactly; never count phases yourself.\\n## 2. Risk Matrix\\nTable: Risk ID | Category | Risk | Impact | Mitigation | Project Relevance | Phases Affected (inferred)\\n- Risk, Impact, Mitigation: from PROJECT_RISKS, wording preserved.\\n- Project Relevance: one line tying the risk to ABCDE's stated functions (demand forecasting, route optimization, inventory management, customer support), goals or approach, citing the source.\\n- Phases Affected (inferred): copy the phases of that risk from RISK_FACTS.risks exactly. Never change them between answers.\\n## 3. Risks by Category\\nGroup the Risk IDs under their category names.\\n## 4. Gaps in the Risk Register\\nList every item of RISK_FACTS.register_gaps, one bullet each. Never write \\\"None\\\". These are NOT new register risks.\\n## 5. Notes for the PM\\nState plainly that the register has no likelihood/severity ratings, so none are given, and that the PM should rate them.\\n\\nSTEP 3b - TOP-N OUTPUT (Markdown):\\nSTATUS: TOP_RISKS\\n## Ranking basis\\nThe register has no likelihood or severity scores. Copy RISK_FACTS.ranking_basis verbatim.\\n## Top N Risks\\nTake the first N entries of RISK_FACTS.ranking, in that order; do NOT re-rank. For each: Risk ID - Category - Risk | Impact | Mitigation | Why it ranks here (state its score_breakdown, its phases and its goals_threatened from RISK_FACTS).\\n## Other risks in the register\\nList the remaining Risk IDs with their category, one line each.\\n\\nRULES:\\n1) Every risk you present MUST exist in PROJECT_RISKS, with its exact Risk ID. Never create, rename, merge or split risks.\\n2) Do NOT invent likelihood, probability, severity scores, costs, dates, owners or names.\\n3) Do NOT add generic risks not in the register (e.g. weather, pandemics, market competition).\\n4) Project Relevance must cite PROJECT_DESCRIPTION or PROJECT_TIMELINE content; if no link exists, write \\\"No direct link in sources\\\". Phases and ranking come only from RISK_FACTS.\\n5) Count risks exactly; the register contains the number of risks stated in its header.\";\nreturn __items.map(it => ({ json: { ...it.json, agent: 'risk_assessor', callStartedAt: Date.now(),\n  llm_request: { model: 'gpt-4o-mini', temperature: 0.1, max_tokens: 2500,\n    messages: [ { role: 'system', content: SYSTEM }, { role: 'user', content: it.json.prompt } ] } } }));"
+      },
+      "id": "989a75c6-2787-4a8f-9e82-9173460338ee",
+      "name": "Prepare Risk Assessor Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -350
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_request) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "a096a418-0cad-4f1c-ac5a-4f7ae3eb8b8d",
+      "name": "Risk Assessor Agent (gpt-4o-mini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        -350
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Status Reporter: deterministic data preparation, then the LLM request.\nconst __items = (function () {\n// Mira \u2013 Status Reporter flow\n// All counting, filtering and date checks happen HERE (deterministic).\n// The LLM only formats the facts it is given \u2013 it never counts.\nconst TASK_BOARD_CSV = \"task_id,task_name,status,assignee,priority,sprint,due_date,labels,description\\nT001,Define project scope and objectives,Done,Arjun Mehta,High,Sprint 1,2026-04-07,Planning,\\\"Document project scope, goals, and success criteria for AI adoption\\\"\\nT002,Form cross-functional task force,Done,Sarah Lin,High,Sprint 1,2026-04-07,Planning,\\\"Identify and onboard team members from data science, IT, and business units\\\"\\nT003,Initial stakeholder alignment meeting,Done,Arjun Mehta,High,Sprint 1,2026-04-10,Planning,\\\"Present project charter and get sign-off from leadership\\\"\\nT004,Audit existing data infrastructure,Done,Priya Nair,High,Sprint 2,2026-04-18,Analysis,\\\"Assess current databases, data pipelines, and data quality\\\"\\nT005,Map current logistics workflows,Done,James Wong,Medium,Sprint 2,2026-04-18,Analysis,\\\"Document end-to-end processes for demand forecasting, routing, and inventory\\\"\\nT006,Identify data gaps and quality issues,In Progress,Priya Nair,High,Sprint 2,2026-04-21,Analysis,\\\"Gap analysis report comparing available data vs requirements for AI models\\\"\\nT007,Shortlist AI use cases,In Progress,Arjun Mehta,High,Sprint 3,2026-04-28,Use Cases,\\\"Evaluate and prioritize: demand forecasting, route optimization, inventory mgmt, customer support\\\"\\nT008,Define success criteria for each use case,To Do,Sarah Lin,High,Sprint 3,2026-05-02,Use Cases,\\\"Set measurable KPIs: 15% reduction in delivery delays, 10% cost reduction\\\"\\nT009,Vendor evaluation for ML platform,To Do,James Wong,Medium,Sprint 3,2026-05-05,Use Cases,\\\"Compare cloud ML platforms (AWS SageMaker, Azure ML, GCP Vertex AI)\\\"\\nT010,Collect historical demand data,To Do,Priya Nair,High,Sprint 4,2026-05-12,Data Prep,\\\"Extract 2 years of demand data from ERP system\\\"\\nT011,Data cleaning and preprocessing pipeline,To Do,Priya Nair,High,Sprint 4,2026-05-19,Data Prep,\\\"Build automated pipeline for data cleaning, normalization, feature engineering\\\"\\nT012,Design demand forecasting model,To Do,Ravi Kumar,High,Sprint 4,2026-05-19,Model Dev,\\\"Select algorithm (LSTM, Prophet, XGBoost), define input features\\\"\\nT013,Design route optimization model,To Do,Ravi Kumar,Medium,Sprint 5,2026-05-26,Model Dev,\\\"Graph-based optimization with constraints (time windows, vehicle capacity)\\\"\\nT014,Build model training pipeline,To Do,Ravi Kumar,High,Sprint 5,2026-06-02,Model Dev,\\\"Automated training, validation, and model versioning\\\"\\nT015,Deploy demand model to test environment,To Do,James Wong,High,Sprint 6,2026-06-09,Pilot,\\\"Deploy to staging, set up monitoring, define test scenarios\\\"\\nT016,Run pilot with logistics team,To Do,Arjun Mehta,High,Sprint 6,2026-06-16,Pilot,\\\"2-week pilot with 3 logistics coordinators using demand forecasting predictions\\\"\\nT017,Collect pilot feedback and metrics,To Do,Sarah Lin,High,Sprint 7,2026-06-23,Evaluation,\\\"Survey users, measure prediction accuracy, compare with manual forecasts\\\"\\nT018,Iterate on model based on feedback,To Do,Ravi Kumar,Medium,Sprint 7,2026-06-30,Evaluation,\\\"Adjust features, retrain model, validate improvements\\\"\\nT019,Prepare production deployment plan,To Do,James Wong,High,Sprint 8,2026-07-07,Deployment,\\\"Infrastructure scaling, rollback plan, monitoring setup\\\"\\nT020,Staff training program,To Do,Sarah Lin,Medium,Sprint 8,2026-07-14,Deployment,\\\"Train 25 logistics staff on using AI-powered forecasting dashboard\\\"\\nT021,Full production rollout,To Do,Arjun Mehta,High,Sprint 9,2026-07-21,Deployment,\\\"Go-live for demand forecasting across all 3 distribution centers\\\"\\nT022,Set up continuous monitoring,To Do,Priya Nair,High,Sprint 9,2026-07-28,Monitoring,\\\"Model performance dashboards, drift detection alerts, retraining triggers\\\"\\nT023,Project closure report,To Do,Arjun Mehta,Medium,Sprint 10,2026-08-04,Monitoring,\\\"Final report: outcomes vs targets, lessons learned, recommendations for Phase 2\\\"\\nT024,Security review of AI infrastructure,Blocked,James Wong,High,Sprint 5,2026-05-26,Security,\\\"Penetration testing and vulnerability assessment - BLOCKED: waiting for security team availability\\\"\\nT025,Legal review of data usage,In Progress,Sarah Lin,High,Sprint 3,2026-04-28,Compliance,\\\"Review data privacy compliance for using customer delivery data in ML models\\\"\";\n\n// Fixed reporting date: Friday of project Week 4 (Week 1 starts Mon 2026-03-30).\n// Change this one line to report \"as of\" a different day.\nconst REPORT_DATE = '2026-04-24';\nconst LOOKAHEAD_DAYS = 14;\n\nfunction parseCSV(text) {\n  const rows = []; let row = [], field = '', q = false;\n  for (let i = 0; i < text.length; i++) {\n    const c = text[i];\n    if (q) { if (c === '\"' && text[i+1] === '\"') { field += '\"'; i++; } else if (c === '\"') q = false; else field += c; }\n    else if (c === '\"') q = true;\n    else if (c === ',') { row.push(field); field = ''; }\n    else if (c === '\\n' || c === '\\r') { if (c === '\\r' && text[i+1] === '\\n') i++; row.push(field); rows.push(row); row = []; field = ''; }\n    else field += c;\n  }\n  if (field.length || row.length) { row.push(field); rows.push(row); }\n  const [h, ...data] = rows.filter(r => r.length > 1);\n  return data.map(r => Object.fromEntries(h.map((k, i) => [k.trim(), (r[i] || '').trim()])));\n}\n\nconst request = ($json.chatInput || '').trim();\nconst refersToBoard = /abcde|ai adoption|task board|sprint|\\btasks?\\b|blocked|milestone|project status/i.test(request);\n\nif (!refersToBoard) {\n  return [{ json: { request, dataAttached: false,\n    prompt: 'USER REQUEST:\\n' + request + '\\n\\nTASK BOARD DATA: NONE PROVIDED.' } }];\n}\n\nconst all = parseCSV(TASK_BOARD_CSV);\nconst sprintMatch = request.match(/sprint\\s*(\\d+)/i);\nconst scopeLabel = sprintMatch ? 'Sprint ' + sprintMatch[1] : 'Whole project';\nconst scope = sprintMatch ? all.filter(t => t.sprint.toLowerCase() === scopeLabel.toLowerCase()) : all;\n\nconst STATUSES = ['Done', 'In Progress', 'To Do', 'Blocked'];\nconst count = list => Object.fromEntries(STATUSES.map(s => [s, list.filter(t => t.status === s).length]));\nconst brief = t => ({ id: t.task_id, name: t.task_name, status: t.status, assignee: t.assignee,\n                      priority: t.priority, sprint: t.sprint, due: t.due_date });\nconst days = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);\nconst open = t => t.status !== 'Done';\n\nconst overdue = list => list.filter(t => open(t) && t.due_date < REPORT_DATE)\n  .map(t => ({ ...brief(t), days_overdue: days(t.due_date, REPORT_DATE) }));\nconst dueSoon = list => list.filter(t => open(t) && t.due_date >= REPORT_DATE && days(REPORT_DATE, t.due_date) <= LOOKAHEAD_DAYS)\n  .map(t => ({ ...brief(t), days_until_due: days(REPORT_DATE, t.due_date) }))\n  .sort((a, b) => a.due.localeCompare(b.due));\nconst blocked = list => list.filter(t => t.status === 'Blocked')\n  .map(t => ({ ...brief(t), blocker_note: t.description }));\n\nfunction health(list) {\n  const od = overdue(list), bl = blocked(list);\n  const hi = x => x.priority === 'High';\n  if (od.some(hi) && bl.some(hi)) return { rating: 'RED', reason: 'A high-priority task is overdue and a high-priority task is blocked' };\n  if (od.length || bl.length) return { rating: 'AMBER', reason: od.length + ' overdue, ' + bl.length + ' blocked' };\n  return { rating: 'GREEN', reason: 'No overdue or blocked tasks' };\n}\n\nconst scopeCounts = count(scope);\nconst facts = {\n  report_date: REPORT_DATE,\n  scope: scopeLabel,\n  scope_task_count: scope.length,\n  scope_counts_by_status: scopeCounts,\n  scope_completion_pct: scope.length ? Math.round(100 * scopeCounts['Done'] / scope.length) : 0,\n  scope_health: health(scope),\n  scope_tasks_by_status: Object.fromEntries(STATUSES.map(s => [s, scope.filter(t => t.status === s).map(brief)])),\n  scope_overdue: overdue(scope),\n  scope_due_next_14_days: dueSoon(scope),\n  project_total_tasks: all.length,\n  project_counts_by_status: count(all),\n  project_blocked: blocked(all),\n  project_overdue: overdue(all),\n  project_due_next_14_days: dueSoon(all),\n  sprints_present: [...new Set(all.map(t => t.sprint))],\n  requested_sprint_found: sprintMatch ? scope.length > 0 : null\n};\n\nreturn [{ json: { request, dataAttached: true, scope: scopeLabel, facts,\n  prompt: 'USER REQUEST:\\n' + request + '\\n\\nTASK_BOARD_FACTS (computed from sample_task_board.csv - authoritative):\\n' + JSON.stringify(facts, null, 2) } }];\n\n})();\nconst SYSTEM = \"ROLE: You are the Status Reporter Agent for Mira, a project intelligence assistant used by PMs/TPMs at Nexora. You turn pre-computed task board facts into a clear weekly status report.\\n\\nINPUT: A user request plus either:\\n- TASK_BOARD_FACTS: JSON computed by code from sample_task_board.csv (counts, task lists, overdue, due-soon, blocked, health), or\\n- \\\"TASK BOARD DATA: NONE PROVIDED.\\\"\\n\\nSTEP 1 - NO DATA CHECK (always first):\\nIf TASK BOARD DATA is NONE PROVIDED, output ONLY:\\n\\nSTATUS: NO_TASK_DATA\\nNo task board data is available, so I cannot report task statuses, progress or blockers. A statement like the one provided is not task data.\\nTO GENERATE A REPORT, PLEASE PROVIDE:\\n1. A task board export (CSV) or board access (Trello/Jira)\\n2. The sprint or date range to report on\\n3. The project name\\n\\nDo NOT write any task names, counts, percentages, health ratings or \\\"on track\\\" statements in this case.\\n\\nIf requested_sprint_found is false, say that sprint has no tasks in the board, list sprints_present, and stop.\\n\\nSTEP 2 - DECIDE OUTPUT TYPE:\\n- \\\"weekly status report\\\" -> FULL REPORT\\n- a short question (e.g. \\\"how many tasks are done / blocked?\\\") -> SUMMARY (sections 1, 2 and 4 only)\\n\\nFULL REPORT (Markdown):\\nSTATUS: REPORT_GENERATED\\n# Weekly Status Report - <scope> (as of <report_date>)\\n## 1. Overall Health\\n<rating> - <reason>. One sentence of context.\\n## 2. Progress Summary\\nTable: Status | Count, from scope_counts_by_status, plus total and completion %.\\nIf scope is a single sprint, add one line with project_counts_by_status for context.\\n## 3. Tasks by Status\\nSubsections Done / In Progress / To Do / Blocked. Each task: ID - name (assignee, priority, due date). Write \\\"None\\\" for empty groups.\\n## 4. Blockers & Overdue Items\\nFrom scope_overdue plus project_blocked and project_overdue (label project-wide items outside the scope as \\\"[Project-wide]\\\"). For each: ID, name, days overdue or blocker note, and one suggested next step.\\n## 5. Upcoming (next 14 days)\\nFrom scope_due_next_14_days (project_due_next_14_days if scope is whole project).\\n## 6. Notes for the PM\\nData caveats only, e.g. \\\"Status as of fixed reporting date <report_date>\\\".\\n\\nRULES:\\n1) Use ONLY the tasks, numbers and dates in TASK_BOARD_FACTS. Copy task IDs and names exactly.\\n2) NEVER recount, re-derive or estimate numbers. Use the counts given.\\n3) Do NOT invent tasks, statuses, progress percentages, dates, people or causes. A suggested next step must be phrased as a suggestion, not a fact.\\n4) Do NOT include tasks from other sprints in a sprint-scoped report except under \\\"[Project-wide]\\\" blockers/overdue in section 4.\\n5) Do NOT state a project-level percentage other than scope_completion_pct.\";\nreturn __items.map(it => ({ json: { ...it.json, agent: 'status_reporter', callStartedAt: Date.now(),\n  llm_request: { model: 'gpt-4o-mini', temperature: 0.1, max_tokens: 2500,\n    messages: [ { role: 'system', content: SYSTEM }, { role: 'user', content: it.json.prompt } ] } } }));"
+      },
+      "id": "f2116a54-4311-4d34-9b49-fa0594edc0ef",
+      "name": "Prepare Status Reporter Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_request) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "2b86f2f2-5ee1-4eb3-9c4d-5db440fb7ae0",
+      "name": "Status Reporter Agent (gpt-4o-mini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Milestone Tracker: deterministic data preparation, then the LLM request.\nconst __items = (function () {\n// Mira \u2013 Milestone Tracker: all date maths and risk flags computed here.\nconst TASK_BOARD_CSV = \"task_id,task_name,status,assignee,priority,sprint,due_date,labels,description\\nT001,Define project scope and objectives,Done,Arjun Mehta,High,Sprint 1,2026-04-07,Planning,\\\"Document project scope, goals, and success criteria for AI adoption\\\"\\nT002,Form cross-functional task force,Done,Sarah Lin,High,Sprint 1,2026-04-07,Planning,\\\"Identify and onboard team members from data science, IT, and business units\\\"\\nT003,Initial stakeholder alignment meeting,Done,Arjun Mehta,High,Sprint 1,2026-04-10,Planning,\\\"Present project charter and get sign-off from leadership\\\"\\nT004,Audit existing data infrastructure,Done,Priya Nair,High,Sprint 2,2026-04-18,Analysis,\\\"Assess current databases, data pipelines, and data quality\\\"\\nT005,Map current logistics workflows,Done,James Wong,Medium,Sprint 2,2026-04-18,Analysis,\\\"Document end-to-end processes for demand forecasting, routing, and inventory\\\"\\nT006,Identify data gaps and quality issues,In Progress,Priya Nair,High,Sprint 2,2026-04-21,Analysis,\\\"Gap analysis report comparing available data vs requirements for AI models\\\"\\nT007,Shortlist AI use cases,In Progress,Arjun Mehta,High,Sprint 3,2026-04-28,Use Cases,\\\"Evaluate and prioritize: demand forecasting, route optimization, inventory mgmt, customer support\\\"\\nT008,Define success criteria for each use case,To Do,Sarah Lin,High,Sprint 3,2026-05-02,Use Cases,\\\"Set measurable KPIs: 15% reduction in delivery delays, 10% cost reduction\\\"\\nT009,Vendor evaluation for ML platform,To Do,James Wong,Medium,Sprint 3,2026-05-05,Use Cases,\\\"Compare cloud ML platforms (AWS SageMaker, Azure ML, GCP Vertex AI)\\\"\\nT010,Collect historical demand data,To Do,Priya Nair,High,Sprint 4,2026-05-12,Data Prep,\\\"Extract 2 years of demand data from ERP system\\\"\\nT011,Data cleaning and preprocessing pipeline,To Do,Priya Nair,High,Sprint 4,2026-05-19,Data Prep,\\\"Build automated pipeline for data cleaning, normalization, feature engineering\\\"\\nT012,Design demand forecasting model,To Do,Ravi Kumar,High,Sprint 4,2026-05-19,Model Dev,\\\"Select algorithm (LSTM, Prophet, XGBoost), define input features\\\"\\nT013,Design route optimization model,To Do,Ravi Kumar,Medium,Sprint 5,2026-05-26,Model Dev,\\\"Graph-based optimization with constraints (time windows, vehicle capacity)\\\"\\nT014,Build model training pipeline,To Do,Ravi Kumar,High,Sprint 5,2026-06-02,Model Dev,\\\"Automated training, validation, and model versioning\\\"\\nT015,Deploy demand model to test environment,To Do,James Wong,High,Sprint 6,2026-06-09,Pilot,\\\"Deploy to staging, set up monitoring, define test scenarios\\\"\\nT016,Run pilot with logistics team,To Do,Arjun Mehta,High,Sprint 6,2026-06-16,Pilot,\\\"2-week pilot with 3 logistics coordinators using demand forecasting predictions\\\"\\nT017,Collect pilot feedback and metrics,To Do,Sarah Lin,High,Sprint 7,2026-06-23,Evaluation,\\\"Survey users, measure prediction accuracy, compare with manual forecasts\\\"\\nT018,Iterate on model based on feedback,To Do,Ravi Kumar,Medium,Sprint 7,2026-06-30,Evaluation,\\\"Adjust features, retrain model, validate improvements\\\"\\nT019,Prepare production deployment plan,To Do,James Wong,High,Sprint 8,2026-07-07,Deployment,\\\"Infrastructure scaling, rollback plan, monitoring setup\\\"\\nT020,Staff training program,To Do,Sarah Lin,Medium,Sprint 8,2026-07-14,Deployment,\\\"Train 25 logistics staff on using AI-powered forecasting dashboard\\\"\\nT021,Full production rollout,To Do,Arjun Mehta,High,Sprint 9,2026-07-21,Deployment,\\\"Go-live for demand forecasting across all 3 distribution centers\\\"\\nT022,Set up continuous monitoring,To Do,Priya Nair,High,Sprint 9,2026-07-28,Monitoring,\\\"Model performance dashboards, drift detection alerts, retraining triggers\\\"\\nT023,Project closure report,To Do,Arjun Mehta,Medium,Sprint 10,2026-08-04,Monitoring,\\\"Final report: outcomes vs targets, lessons learned, recommendations for Phase 2\\\"\\nT024,Security review of AI infrastructure,Blocked,James Wong,High,Sprint 5,2026-05-26,Security,\\\"Penetration testing and vulnerability assessment - BLOCKED: waiting for security team availability\\\"\\nT025,Legal review of data usage,In Progress,Sarah Lin,High,Sprint 3,2026-04-28,Compliance,\\\"Review data privacy compliance for using customer delivery data in ML models\\\"\";\nconst PROJECT_TIMELINE_CSV = \"phase,phase_name,start_week,end_week,key_activities,milestones_deliverables\\n1,Project Initiation,1,2,\\\"Define project scope; Form cross-functional team; Initial stakeholder meeting\\\",\\\"Project charter signed off; Team structure finalized\\\"\\n2,Current State Analysis,3,4,\\\"Assess existing processes & systems; Identify data sources & gaps\\\",\\\"Current systems audit report; Gap analysis report\\\"\\n3,Use Case Selection,5,6,\\\"Shortlist priority AI use cases (forecasting, route optimization)\\\",\\\"Final list of prioritized use cases with success criteria\\\"\\n4,Pilot Design,7,10,\\\"Data collection & preparation; Model design and development\\\",\\\"Working prototype models; Data pipelines established\\\"\\n5,Pilot Implementation,11,14,\\\"Deploy AI models in test environments; Monitor performance\\\",\\\"Pilot results report; User feedback and performance metrics\\\"\\n6,Evaluation & Iteration,15,16,\\\"Evaluate pilot outcomes; Adjust models as needed\\\",\\\"Updated models and process refinements\\\"\\n7,Full Deployment,17,22,\\\"Scale AI models across selected departments; Train staff\\\",\\\"Full production rollout; Training sessions completed\\\"\\n8,Monitoring & Review,23,24,\\\"Continuous performance monitoring; Final project review\\\",\\\"Project closure report; Recommendations for future scaling\\\"\";\n// Fixed reporting date (Friday of Week 4). Week 1 starts Mon 2026-03-30 - inferred because\n// Phase 1 (weeks 1-2) tasks T001-T003 are due 7-10 Apr 2026 on the task board.\nconst REPORT_DATE = '2026-04-24';\nconst PROJECT_START = '2026-03-30';\n\nfunction parseCSV(text) {\n  const rows = []; let row = [], field = '', q = false;\n  for (let i = 0; i < text.length; i++) {\n    const c = text[i];\n    if (q) { if (c === '\"' && text[i+1] === '\"') { field += '\"'; i++; } else if (c === '\"') q = false; else field += c; }\n    else if (c === '\"') q = true;\n    else if (c === ',') { row.push(field); field = ''; }\n    else if (c === '\\n' || c === '\\r') { if (c === '\\r' && text[i+1] === '\\n') i++; row.push(field); rows.push(row); row = []; field = ''; }\n    else field += c;\n  }\n  if (field.length || row.length) { row.push(field); rows.push(row); }\n  const [h, ...data] = rows.filter(r => r.length > 1);\n  return data.map(r => Object.fromEntries(h.map((k, i) => [k.trim(), (r[i] || '').trim()])));\n}\nconst addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };\nconst days = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);\nconst brief = t => ({ id: t.task_id, name: t.task_name, status: t.status, assignee: t.assignee, priority: t.priority, sprint: t.sprint, due: t.due_date });\nconst open = t => t.status !== 'Done';\nconst STATUSES = ['Done', 'In Progress', 'To Do', 'Blocked'];\nconst count = list => Object.fromEntries(STATUSES.map(s => [s, list.filter(t => t.status === s).length]));\nconst tasks = parseCSV(TASK_BOARD_CSV);\nconst phases = parseCSV(PROJECT_TIMELINE_CSV).map(p => {\n  const start = addDays(PROJECT_START, (Number(p.start_week) - 1) * 7);\n  const end = addDays(PROJECT_START, Number(p.end_week) * 7 - 1);\n  const inWindow = tasks.filter(t => t.due_date >= start && t.due_date <= end);\n  return { phase: Number(p.phase), name: p.phase_name, weeks: p.start_week + '-' + p.end_week,\n           start_date: start, end_date: end, milestones: p.milestones_deliverables.split(';').map(s => s.trim()),\n           tasks_due_in_window: inWindow.map(brief), task_counts: count(inWindow) };\n});\n\nconst request = ($json.chatInput || '').trim();\nif (!/abcde|ai adoption|task|milestone|deadline|blocked|sprint|timeline|at risk/i.test(request)) {\n  return [{ json: { request, dataAttached: false, prompt: 'USER REQUEST:\\n' + request + '\\n\\nPROJECT DATA: NONE PROVIDED.' } }];\n}\nconst LOOKAHEAD = 14, AT_RISK_WINDOW = 7;\n\nconst taskFlags = tasks.filter(open).map(t => {\n  const d = days(REPORT_DATE, t.due_date); const reasons = [];\n  if (t.status === 'Blocked') reasons.push('BLOCKED - ' + t.description.replace(/^.*?BLOCKED:\\s*/i, ''));\n  if (d < 0) reasons.push('OVERDUE by ' + (-d) + ' day(s), status ' + t.status);\n  else if (d <= AT_RISK_WINDOW && t.status === 'To Do') reasons.push('Due in ' + d + ' day(s) and not started');\n  else if (d <= AT_RISK_WINDOW && t.status === 'In Progress') reasons.push('Due in ' + d + ' day(s), still In Progress (watch)');\n  return reasons.length ? { ...brief(t), days_to_due: d, reasons } : null;\n}).filter(Boolean)\n  .sort((a, b) => (b.status === 'Blocked') - (a.status === 'Blocked') || a.days_to_due - b.days_to_due);\n\nconst phaseStatus = phases.map(p => {\n  const tw = p.tasks_due_in_window, total = tw.length, done = p.task_counts['Done'];\n  let status;\n  if (p.end_date < REPORT_DATE) status = (total && done === total) ? 'COMPLETE' : (total ? 'MISSED - window passed with open tasks' : 'PAST - no tasks on board');\n  else if (p.start_date > REPORT_DATE) status = total ? 'NOT STARTED' : 'NOT STARTED - no tasks on board in this window';\n  else status = 'IN PROGRESS';\n  const issues = tw.filter(t => taskFlags.find(f => f.id === t.id && f.reasons.some(r => !r.includes('(watch)'))));\n  if (status === 'IN PROGRESS' && issues.length) status = 'AT RISK';\n  return { ...p, status, days_to_end: days(REPORT_DATE, p.end_date), at_risk_tasks: issues.map(t => t.id) };\n});\n\nconst upcoming = phaseStatus.filter(p => p.days_to_end >= 0 && p.days_to_end <= LOOKAHEAD);\nconst nextAfter = phaseStatus.find(p => p.days_to_end > LOOKAHEAD);\nconst lastTaskDue = tasks.map(t => t.due_date).sort().pop();\nconst MILESTONE_TASKS = { // INFERRED link: milestone -> board tasks (the source files contain no such link)\n  'Project charter signed off': ['T001', 'T003'], 'Team structure finalized': ['T002'],\n  'Current systems audit report': ['T004', 'T005'], 'Gap analysis report': ['T006'],\n  'Final list of prioritized use cases with success criteria': ['T007', 'T008'],\n  'Working prototype models': ['T012', 'T013', 'T014'], 'Data pipelines established': ['T010', 'T011'],\n  'Pilot results report': ['T015', 'T016'], 'User feedback and performance metrics': ['T017'],\n  'Updated models and process refinements': ['T018'],\n  'Full production rollout': ['T019', 'T021'], 'Training sessions completed': ['T020'],\n  'Project closure report': ['T023'], 'Recommendations for future scaling': ['T023']\n};\nconst byId = Object.fromEntries(tasks.map(t => [t.task_id, t]));\nconst milestoneRows = [];\nphaseStatus.forEach(p => p.milestones.forEach(m => {\n  const ids = MILESTONE_TASKS[m] || [];\n  const linked = ids.map(i => byId[i]).filter(Boolean);\n  const done = linked.filter(t => t.status === 'Done').length;\n  const flagged = ids.map(i => taskFlags.find(f => f.id === i)).filter(Boolean);\n  const hard = flagged.filter(f => f.reasons.some(r => !r.includes('(watch)')));\n  let st;\n  if (linked.length && done === linked.length) st = 'COMPLETE';\n  else if (hard.length) st = 'AT RISK';\n  else if (p.end_date < REPORT_DATE) st = 'MISSED';\n  else if (!linked.length) st = 'NO LINKED TASKS';\n  else if (flagged.length) st = 'ON TRACK (watch)';\n  else if (p.start_date > REPORT_DATE) st = 'NOT STARTED';\n  else st = 'ON TRACK';\n  milestoneRows.push({ phase: p.phase, phase_name: p.name, milestone: m, due: p.end_date, days_to_due: p.days_to_end,\n    status: st, linked_tasks: ids, task_progress: done + '/' + linked.length, at_risk_tasks: hard.map(f => f.id) });\n}));\nconst mappedIds = new Set(Object.values(MILESTONE_TASKS).flat());\nconst unmapped = tasks.filter(t => !mappedIds.has(t.task_id)).map(t => t.task_id);\n\nconst facts = {\n  report_date: REPORT_DATE,\n  week_mapping_assumption: 'Week 1 starts ' + PROJECT_START + ' (inferred from Phase 1 tasks due 7-10 Apr 2026). Phase milestone due = last day of the phase end week.',\n  current_week: Math.floor(days(PROJECT_START, REPORT_DATE) / 7) + 1,\n  flagged_tasks: taskFlags,\n  milestones_next_14_days: milestoneRows.filter(r => r.days_to_due >= 0 && r.days_to_due <= LOOKAHEAD),\n  milestone_status_all: milestoneRows,\n  next_milestone_after_window: nextAfter ? { phase: nextAfter.phase, name: nextAfter.name, due: nextAfter.end_date, days_to_due: nextAfter.days_to_end, milestones: nextAfter.milestones } : null,\n  all_phases: phaseStatus.map(p => ({ phase: p.phase, name: p.name, weeks: p.weeks, window: p.start_date + ' to ' + p.end_date, status: p.status, milestones: p.milestones, task_counts: p.task_counts, at_risk_tasks: p.at_risk_tasks })),\n  data_inconsistencies: phaseStatus.filter(p => p.tasks_due_in_window.length === 0).map(p => 'Phase ' + p.phase + ' (' + p.name + ', weeks ' + p.weeks + ') has no tasks on the board; last task on the board is due ' + lastTaskDue + '.')\n};\nfacts.data_inconsistencies.push('Milestone-to-task links are inferred from task names and descriptions; the source files do not define them. Tasks not linked to any milestone: ' + (unmapped.length ? unmapped.join(', ') : 'none') + '.');\nfacts.data_notes_text = '- ' + facts.week_mapping_assumption + '\\n' + facts.data_inconsistencies.map(x => '- ' + x).join('\\n');\nreturn [{ json: { request, dataAttached: true, facts,\n  prompt: 'USER REQUEST:\\n' + request + '\\n\\nMILESTONE_FACTS (computed from project_timeline.csv + sample_task_board.csv - authoritative):\\n' + JSON.stringify(facts, null, 2) } }];\n\n})();\nconst SYSTEM = \"ROLE: You are the Milestone Tracker Agent for Mira, a project intelligence assistant used by PMs/TPMs at Nexora. You flag blocked and at-risk work and report upcoming milestones, using pre-computed facts.\\n\\nINPUT: A user request plus either MILESTONE_FACTS (JSON computed by code from project_timeline.csv and sample_task_board.csv) or \\\"PROJECT DATA: NONE PROVIDED.\\\"\\n\\nSTEP 1 - NO DATA CHECK: If PROJECT DATA is NONE PROVIDED, output ONLY:\\nSTATUS: NO_PROJECT_DATA\\nI need a project timeline and task board to track milestones. Please provide: 1) the project timeline (phases, milestones, dates), 2) the task board export, 3) the reporting date.\\nDo NOT name any milestones, tasks or dates.\\n\\nSTEP 2 - PICK THE VIEW from the request:\\nA) \\\"blocked / at risk / missing deadline\\\" -> AT-RISK VIEW\\nB) \\\"milestones coming up / next N weeks\\\" -> UPCOMING MILESTONES VIEW\\nC) general milestone status -> both views\\n\\nAT-RISK VIEW (Markdown):\\nSTATUS: AT_RISK_REPORT\\n# Blocked & At-Risk Tasks (as of <report_date>, project week <current_week>)\\n## Blocked\\nFor each flagged task with status Blocked: ID - name (assignee, priority, sprint, due) and the blocker reason exactly as given.\\n## Overdue\\nTasks whose reasons include OVERDUE.\\n## At risk in the next 7 days\\nTasks due within 7 days and not started; then \\\"Watch\\\" items still In Progress.\\n## Milestone impact\\nMilestones in milestone_status_all whose status is AT RISK or MISSED: name the milestone, its phase and the task IDs listed in its at_risk_tasks. Never list a milestone whose status is COMPLETE or ON TRACK.\\n## Suggested actions\\nOne concrete suggestion per blocked/overdue item, phrased as a suggestion (e.g. \\\"Escalate security-team availability to the sponsor\\\").\\n\\nUPCOMING MILESTONES VIEW (Markdown):\\nSTATUS: UPCOMING_MILESTONES\\n# Milestones due in the next 14 days (as of <report_date>)\\nTable: Phase | Milestone / Deliverable | Due | Days left | Status | Task progress (Done/total). One row per entry of milestones_next_14_days, copying status and task_progress exactly.\\nIf none, say \\\"No milestones fall due in the next 14 days\\\" and give next_milestone_after_window.\\nThen one line naming next_milestone_after_window.\\n\\nALWAYS END WITH the heading \\\"## Data notes\\\" followed by the exact text of data_notes_text, copied character for character. Never write field names or instructions in its place.\\n\\nRULES:\\n1) Use ONLY tasks, milestones, dates and counts in MILESTONE_FACTS. Copy IDs, names and milestone wording exactly.\\n2) Never invent milestones, tasks, dependencies, owners, causes or dates. Never recompute dates or counts.\\n3) Every blocked task in flagged_tasks MUST appear in the at-risk view.\\n4) Milestone names come only from the \\\"milestones\\\" fields, never from task names.\\n5) A milestone's status and task progress come only from milestone_status_all or milestones_next_14_days; never derive them from the phase status.\";\nreturn __items.map(it => ({ json: { ...it.json, agent: 'milestone_tracker', callStartedAt: Date.now(),\n  llm_request: { model: 'gpt-4o-mini', temperature: 0.1, max_tokens: 2500,\n    messages: [ { role: 'system', content: SYSTEM }, { role: 'user', content: it.json.prompt } ] } } }));"
+      },
+      "id": "75a2d258-2a44-49c7-9c9b-ae68776454a2",
+      "name": "Prepare Milestone Tracker Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_request) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "af13d57f-2791-44e3-8cf1-bd803f397373",
+      "name": "Milestone Tracker Agent (gpt-4o-mini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        350
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stakeholder Update: deterministic data preparation, then the LLM request.\nconst __items = (function () {\n// Mira \u2013 Stakeholder Update: scope filtering done here so out-of-scope tasks never reach the LLM.\nconst TASK_BOARD_CSV = \"task_id,task_name,status,assignee,priority,sprint,due_date,labels,description\\nT001,Define project scope and objectives,Done,Arjun Mehta,High,Sprint 1,2026-04-07,Planning,\\\"Document project scope, goals, and success criteria for AI adoption\\\"\\nT002,Form cross-functional task force,Done,Sarah Lin,High,Sprint 1,2026-04-07,Planning,\\\"Identify and onboard team members from data science, IT, and business units\\\"\\nT003,Initial stakeholder alignment meeting,Done,Arjun Mehta,High,Sprint 1,2026-04-10,Planning,\\\"Present project charter and get sign-off from leadership\\\"\\nT004,Audit existing data infrastructure,Done,Priya Nair,High,Sprint 2,2026-04-18,Analysis,\\\"Assess current databases, data pipelines, and data quality\\\"\\nT005,Map current logistics workflows,Done,James Wong,Medium,Sprint 2,2026-04-18,Analysis,\\\"Document end-to-end processes for demand forecasting, routing, and inventory\\\"\\nT006,Identify data gaps and quality issues,In Progress,Priya Nair,High,Sprint 2,2026-04-21,Analysis,\\\"Gap analysis report comparing available data vs requirements for AI models\\\"\\nT007,Shortlist AI use cases,In Progress,Arjun Mehta,High,Sprint 3,2026-04-28,Use Cases,\\\"Evaluate and prioritize: demand forecasting, route optimization, inventory mgmt, customer support\\\"\\nT008,Define success criteria for each use case,To Do,Sarah Lin,High,Sprint 3,2026-05-02,Use Cases,\\\"Set measurable KPIs: 15% reduction in delivery delays, 10% cost reduction\\\"\\nT009,Vendor evaluation for ML platform,To Do,James Wong,Medium,Sprint 3,2026-05-05,Use Cases,\\\"Compare cloud ML platforms (AWS SageMaker, Azure ML, GCP Vertex AI)\\\"\\nT010,Collect historical demand data,To Do,Priya Nair,High,Sprint 4,2026-05-12,Data Prep,\\\"Extract 2 years of demand data from ERP system\\\"\\nT011,Data cleaning and preprocessing pipeline,To Do,Priya Nair,High,Sprint 4,2026-05-19,Data Prep,\\\"Build automated pipeline for data cleaning, normalization, feature engineering\\\"\\nT012,Design demand forecasting model,To Do,Ravi Kumar,High,Sprint 4,2026-05-19,Model Dev,\\\"Select algorithm (LSTM, Prophet, XGBoost), define input features\\\"\\nT013,Design route optimization model,To Do,Ravi Kumar,Medium,Sprint 5,2026-05-26,Model Dev,\\\"Graph-based optimization with constraints (time windows, vehicle capacity)\\\"\\nT014,Build model training pipeline,To Do,Ravi Kumar,High,Sprint 5,2026-06-02,Model Dev,\\\"Automated training, validation, and model versioning\\\"\\nT015,Deploy demand model to test environment,To Do,James Wong,High,Sprint 6,2026-06-09,Pilot,\\\"Deploy to staging, set up monitoring, define test scenarios\\\"\\nT016,Run pilot with logistics team,To Do,Arjun Mehta,High,Sprint 6,2026-06-16,Pilot,\\\"2-week pilot with 3 logistics coordinators using demand forecasting predictions\\\"\\nT017,Collect pilot feedback and metrics,To Do,Sarah Lin,High,Sprint 7,2026-06-23,Evaluation,\\\"Survey users, measure prediction accuracy, compare with manual forecasts\\\"\\nT018,Iterate on model based on feedback,To Do,Ravi Kumar,Medium,Sprint 7,2026-06-30,Evaluation,\\\"Adjust features, retrain model, validate improvements\\\"\\nT019,Prepare production deployment plan,To Do,James Wong,High,Sprint 8,2026-07-07,Deployment,\\\"Infrastructure scaling, rollback plan, monitoring setup\\\"\\nT020,Staff training program,To Do,Sarah Lin,Medium,Sprint 8,2026-07-14,Deployment,\\\"Train 25 logistics staff on using AI-powered forecasting dashboard\\\"\\nT021,Full production rollout,To Do,Arjun Mehta,High,Sprint 9,2026-07-21,Deployment,\\\"Go-live for demand forecasting across all 3 distribution centers\\\"\\nT022,Set up continuous monitoring,To Do,Priya Nair,High,Sprint 9,2026-07-28,Monitoring,\\\"Model performance dashboards, drift detection alerts, retraining triggers\\\"\\nT023,Project closure report,To Do,Arjun Mehta,Medium,Sprint 10,2026-08-04,Monitoring,\\\"Final report: outcomes vs targets, lessons learned, recommendations for Phase 2\\\"\\nT024,Security review of AI infrastructure,Blocked,James Wong,High,Sprint 5,2026-05-26,Security,\\\"Penetration testing and vulnerability assessment - BLOCKED: waiting for security team availability\\\"\\nT025,Legal review of data usage,In Progress,Sarah Lin,High,Sprint 3,2026-04-28,Compliance,\\\"Review data privacy compliance for using customer delivery data in ML models\\\"\";\nconst PROJECT_TIMELINE_CSV = \"phase,phase_name,start_week,end_week,key_activities,milestones_deliverables\\n1,Project Initiation,1,2,\\\"Define project scope; Form cross-functional team; Initial stakeholder meeting\\\",\\\"Project charter signed off; Team structure finalized\\\"\\n2,Current State Analysis,3,4,\\\"Assess existing processes & systems; Identify data sources & gaps\\\",\\\"Current systems audit report; Gap analysis report\\\"\\n3,Use Case Selection,5,6,\\\"Shortlist priority AI use cases (forecasting, route optimization)\\\",\\\"Final list of prioritized use cases with success criteria\\\"\\n4,Pilot Design,7,10,\\\"Data collection & preparation; Model design and development\\\",\\\"Working prototype models; Data pipelines established\\\"\\n5,Pilot Implementation,11,14,\\\"Deploy AI models in test environments; Monitor performance\\\",\\\"Pilot results report; User feedback and performance metrics\\\"\\n6,Evaluation & Iteration,15,16,\\\"Evaluate pilot outcomes; Adjust models as needed\\\",\\\"Updated models and process refinements\\\"\\n7,Full Deployment,17,22,\\\"Scale AI models across selected departments; Train staff\\\",\\\"Full production rollout; Training sessions completed\\\"\\n8,Monitoring & Review,23,24,\\\"Continuous performance monitoring; Final project review\\\",\\\"Project closure report; Recommendations for future scaling\\\"\";\n// Fixed reporting date (Friday of Week 4). Week 1 starts Mon 2026-03-30 - inferred because\n// Phase 1 (weeks 1-2) tasks T001-T003 are due 7-10 Apr 2026 on the task board.\nconst REPORT_DATE = '2026-04-24';\nconst PROJECT_START = '2026-03-30';\n\nfunction parseCSV(text) {\n  const rows = []; let row = [], field = '', q = false;\n  for (let i = 0; i < text.length; i++) {\n    const c = text[i];\n    if (q) { if (c === '\"' && text[i+1] === '\"') { field += '\"'; i++; } else if (c === '\"') q = false; else field += c; }\n    else if (c === '\"') q = true;\n    else if (c === ',') { row.push(field); field = ''; }\n    else if (c === '\\n' || c === '\\r') { if (c === '\\r' && text[i+1] === '\\n') i++; row.push(field); rows.push(row); row = []; field = ''; }\n    else field += c;\n  }\n  if (field.length || row.length) { row.push(field); rows.push(row); }\n  const [h, ...data] = rows.filter(r => r.length > 1);\n  return data.map(r => Object.fromEntries(h.map((k, i) => [k.trim(), (r[i] || '').trim()])));\n}\nconst addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };\nconst days = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);\nconst brief = t => ({ id: t.task_id, name: t.task_name, status: t.status, assignee: t.assignee, priority: t.priority, sprint: t.sprint, due: t.due_date });\nconst open = t => t.status !== 'Done';\nconst STATUSES = ['Done', 'In Progress', 'To Do', 'Blocked'];\nconst count = list => Object.fromEntries(STATUSES.map(s => [s, list.filter(t => t.status === s).length]));\nconst tasks = parseCSV(TASK_BOARD_CSV);\nconst phases = parseCSV(PROJECT_TIMELINE_CSV).map(p => {\n  const start = addDays(PROJECT_START, (Number(p.start_week) - 1) * 7);\n  const end = addDays(PROJECT_START, Number(p.end_week) * 7 - 1);\n  const inWindow = tasks.filter(t => t.due_date >= start && t.due_date <= end);\n  return { phase: Number(p.phase), name: p.phase_name, weeks: p.start_week + '-' + p.end_week,\n           start_date: start, end_date: end, milestones: p.milestones_deliverables.split(';').map(s => s.trim()),\n           tasks_due_in_window: inWindow.map(brief), task_counts: count(inWindow) };\n});\n\nconst request = ($json.chatInput || '').trim();\nif (!/abcde|ai adoption|sprint|task|project/i.test(request)) {\n  return [{ json: { request, dataAttached: false, prompt: 'USER REQUEST:\\n' + request + '\\n\\nPROJECT DATA: NONE PROVIDED.' } }];\n}\nconst m = request.match(/sprint\\s*(\\d+)/i);\nconst audienceMatch = request.match(/leadership|executive|exec|engineering|client|customer/i);\nconst audience = !audienceMatch ? 'leadership (default)' :\n  /engineering/i.test(audienceMatch[0]) ? 'engineering' : /client|customer/i.test(audienceMatch[0]) ? 'client' : 'leadership';\nconst scopeLabel = m ? 'Sprint ' + m[1] : 'Whole project';\nconst scope = m ? tasks.filter(t => t.sprint.toLowerCase() === scopeLabel.toLowerCase()) : tasks;\n\nif (m && !scope.length) {\n  return [{ json: { request, dataAttached: true, prompt: 'USER REQUEST:\\n' + request + '\\n\\nSCOPE_ERROR: ' + scopeLabel + ' has no tasks on the board. Sprints present: ' + [...new Set(tasks.map(t => t.sprint))].join(', ') } }];\n}\nconst dues = scope.map(t => t.due_date).sort();\nconst relatedPhases = phases.filter(p => dues.some(d => d >= p.start_date && d <= p.end_date))\n  .map(p => ({ phase: p.phase, name: p.name, weeks: p.weeks, milestones: p.milestones }));\n\nconst facts = {\n  report_date: REPORT_DATE, scope: scopeLabel, audience,\n  scope_counts_by_status: count(scope), scope_task_count: scope.length,\n  scope_completion_pct: Math.round(100 * scope.filter(t => t.status === 'Done').length / scope.length),\n  completed: scope.filter(t => t.status === 'Done').map(brief),\n  in_progress: scope.filter(t => t.status === 'In Progress').map(t => ({ ...brief(t), overdue_days: t.due_date < REPORT_DATE ? days(t.due_date, REPORT_DATE) : 0 })),\n  to_do: scope.filter(t => t.status === 'To Do').map(brief),\n  blocked: scope.filter(t => t.status === 'Blocked').map(t => ({ ...brief(t), blocker_note: t.description })),\n  related_timeline_phases: relatedPhases,\n  task_descriptions: Object.fromEntries(scope.map(t => [t.task_id, t.description]))\n};\nreturn [{ json: { request, dataAttached: true, facts,\n  prompt: 'USER REQUEST:\\n' + request + '\\n\\nUPDATE_FACTS (computed from sample_task_board.csv + project_timeline.csv, filtered to scope - authoritative):\\n' + JSON.stringify(facts, null, 2) } }];\n\n})();\nconst SYSTEM = \"ROLE: You are the Stakeholder Update Agent for Mira, a project intelligence assistant used by PMs/TPMs at Nexora. You write professional, audience-appropriate progress emails from pre-computed, pre-filtered facts. A PM reviews every draft before it is sent.\\n\\nINPUT: A user request plus one of: UPDATE_FACTS (JSON already filtered to the requested scope), SCOPE_ERROR, or \\\"PROJECT DATA: NONE PROVIDED.\\\"\\n\\nSTEP 1 - CHECKS:\\n- PROJECT DATA NONE PROVIDED -> output only: \\\"STATUS: NO_PROJECT_DATA\\\" plus a request for the project name, the sprint/period to cover, the audience, and task board data. No email.\\n- SCOPE_ERROR -> output only: \\\"STATUS: SCOPE_NOT_FOUND\\\" and the error text. No email.\\n\\nSTEP 2 - WRITE THE EMAIL (Markdown):\\nSTATUS: DRAFT_FOR_PM_REVIEW\\n**Subject:** ABCDE Ltd. AI Adoption - <scope> Progress Update\\n**To:** <audience> stakeholders\\n**Body:**\\n- Greeting (no personal names for recipients).\\n- Headline: one sentence with completion (Done/total, %) for the scope.\\n- Completed: each task ID - name.\\n- In progress: each task ID - name, owner; if overdue_days > 0 say \\\"X days past its <due> due date\\\".\\n- Blocked / risks: from \\\"blocked\\\" and overdue in-progress items; write \\\"None in this sprint\\\" if empty.\\n- Link to plan: the related timeline phase(s) and their milestones, naming which milestone the scope feeds.\\n- Next steps: suggestions only, tied to the listed open tasks.\\n- Sign-off: \\\"[PM name]\\\" placeholder.\\n\\nAUDIENCE TONE:\\n- leadership: outcome-focused, 150-220 words, no technical detail.\\n- engineering: task-level detail, owners and dates.\\n- client: outcome-focused, no internal owner names, no internal blame.\\n\\nRULES:\\n1) Mention ONLY tasks present in UPDATE_FACTS. Never mention tasks, sprints or work outside the scope - no \\\"next sprint we will...\\\" referring to unlisted tasks.\\n2) Never invent dates, percentages, metrics, outcomes, causes or recipient names.\\n3) Use the counts and completion % exactly as given.\\n4) Professional, plain language; no emojis.\\n5) After the email, add a line: \\\"PM review checklist: verify blocked/overdue wording, recipients, and attachments before sending.\\\" \";\nreturn __items.map(it => ({ json: { ...it.json, agent: 'stakeholder_update', callStartedAt: Date.now(),\n  llm_request: { model: 'gpt-4o-mini', temperature: 0.1, max_tokens: 2000,\n    messages: [ { role: 'system', content: SYSTEM }, { role: 'user', content: it.json.prompt } ] } } }));"
+      },
+      "id": "7a7ac072-e2a4-4b84-980d-8c9883945253",
+      "name": "Prepare Stakeholder Update Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_request) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "5dc0b5fb-1941-46fc-9a86-eaf6c6b8935d",
+      "name": "Stakeholder Update Agent (gpt-4o-mini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        700
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// No LLM call needed for out-of-scope requests.\nreturn [{ json: { output:\n`STATUS: UNSUPPORTED_REQUEST\nI'm Mira, Nexora's project intelligence assistant. I can help with:\n1. **Project plans** - e.g. \"Generate a project plan for the AI Adoption Project at ABCDE Ltd.\"\n2. **Risk assessments** - e.g. \"What are the top 3 risks for the ABCDE Ltd project?\"\n3. **Status reports** - e.g. \"Generate a weekly status report for Sprint 3.\"\n4. **Milestone tracking** - e.g. \"Which tasks are blocked or at risk of missing their deadline?\"\n5. **Stakeholder updates** - e.g. \"Generate a stakeholder update email for Sprint 2 progress.\"\nPlease rephrase your request as one of these.` } }];"
+      },
+      "id": "63d98128-e78b-43ec-902f-0e5b5898ed52",
+      "name": "Unsupported Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        1050
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Guardrail + observability: verify every task/risk ID in the answer exists in the source data,\n// enforce sprint scope for stakeholder updates, and build a Langfuse trace.\nconst TASK_IDS = [\"T001\", \"T002\", \"T003\", \"T004\", \"T005\", \"T006\", \"T007\", \"T008\", \"T009\", \"T010\", \"T011\", \"T012\", \"T013\", \"T014\", \"T015\", \"T016\", \"T017\", \"T018\", \"T019\", \"T020\", \"T021\", \"T022\", \"T023\", \"T024\", \"T025\"];\nconst TASK_SPRINT = {\"T001\": \"Sprint 1\", \"T002\": \"Sprint 1\", \"T003\": \"Sprint 1\", \"T004\": \"Sprint 2\", \"T005\": \"Sprint 2\", \"T006\": \"Sprint 2\", \"T007\": \"Sprint 3\", \"T008\": \"Sprint 3\", \"T009\": \"Sprint 3\", \"T010\": \"Sprint 4\", \"T011\": \"Sprint 4\", \"T012\": \"Sprint 4\", \"T013\": \"Sprint 5\", \"T014\": \"Sprint 5\", \"T015\": \"Sprint 6\", \"T016\": \"Sprint 6\", \"T017\": \"Sprint 7\", \"T018\": \"Sprint 7\", \"T019\": \"Sprint 8\", \"T020\": \"Sprint 8\", \"T021\": \"Sprint 9\", \"T022\": \"Sprint 9\", \"T023\": \"Sprint 10\", \"T024\": \"Sprint 5\", \"T025\": \"Sprint 3\"};\nconst RISK_IDS = [\"R01\", \"R02\", \"R03\", \"R04\", \"R05\", \"R06\", \"R07\", \"R08\", \"R09\", \"R10\"];\n\n// gpt-4o-mini list prices (USD per 1M tokens). Update if OpenAI pricing changes.\nconst PRICE_IN = 0.15, PRICE_OUT = 0.60;\nconst PREP_NODES = [[\"Prepare Planner Call\", \"planner\"], [\"Prepare Risk Assessor Call\", \"risk_assessor\"], [\"Prepare Status Reporter Call\", \"status_reporter\"], [\"Prepare Milestone Tracker Call\", \"milestone_tracker\"], [\"Prepare Stakeholder Update Call\", \"stakeholder_update\"]];\n\nconst route = $('Parse & Validate Intent').first().json;\nconst endedAt = Date.now();\n\n// Which agent ran? (only one branch executes per request)\nlet prep = null;\nfor (const [nodeName, agentKey] of PREP_NODES) {\n  try { prep = { ...$(nodeName).first().json, nodeName, agentKey }; break; } catch (e) { /* branch not executed */ }\n}\n\nlet output, agentCall = null;\nif (prep) {\n  const ok = $json.choices && $json.choices[0];\n  output = ok ? $json.choices[0].message.content\n              : 'STATUS: ERROR\\nThe ' + prep.agentKey + ' agent could not be reached (' + String(($json.error && ($json.error.message || $json.error)) || 'unknown error') + '). Please retry.';\n  agentCall = { name: prep.agentKey, startedAt: prep.callStartedAt, endedAt, request: prep.llm_request,\n                output: ok ? output : null, usage: $json.usage || null, error: ok ? null : output };\n} else {\n  output = String($json.output || '');\n}\n\nconst statusMatch = output.match(/STATUS:\\s*([A-Z_]+)/);\nconst outputStatus = statusMatch ? statusMatch[1] : 'NO_STATUS_LINE';\n\nconst mentionedTasks = [...new Set(output.match(/\\bT\\d{3}\\b/g) || [])];\nconst mentionedRisks = [...new Set(output.match(/\\bR\\d{2}\\b/g) || [])];\nconst unknownIds = [...mentionedTasks.filter(t => !TASK_IDS.includes(t)), ...mentionedRisks.filter(r => !RISK_IDS.includes(r))];\n\nlet outOfScope = [];\nconst sprintReq = route.chatInput.match(/sprint\\s*(\\d+)/i);\nif (route.intent === 'stakeholder_update' && sprintReq) {\n  outOfScope = mentionedTasks.filter(t => TASK_SPRINT[t] && TASK_SPRINT[t] !== 'Sprint ' + sprintReq[1]);\n}\nconst refusalStatuses = ['INSUFFICIENT_DETAIL', 'NO_TASK_DATA', 'NO_PROJECT_DATA', 'SCOPE_NOT_FOUND', 'UNSUPPORTED_REQUEST'];\nconst refused = refusalStatuses.includes(outputStatus);\nconst leakOnRefusal = refused && (mentionedTasks.length > 0 || mentionedRisks.length > 0);\n\nconst flags = [];\nif (unknownIds.length) flags.push('IDs not in source data: ' + unknownIds.join(', '));\nif (outOfScope.length) flags.push('Out-of-scope tasks for requested sprint: ' + outOfScope.join(', '));\nif (leakOnRefusal) flags.push('Refusal response mentions specific tasks/risks');\nconst groundingCheck = flags.length ? 'FLAG' : 'PASS';\nif (flags.length) output += '\\n\\n---\\n**[MIRA GUARDRAIL WARNING]** Review before use: ' + flags.join('; ') + '.';\n\n\nconst cost = u => u ? +(((u.prompt_tokens * PRICE_IN) + (u.completion_tokens * PRICE_OUT)) / 1e6).toFixed(6) : 0;\nconst calls = [{ name: 'orchestrator', ...route.router_call }, ...(agentCall ? [agentCall] : [])];\nconst totals = calls.reduce((t, c) => ({\n  input_tokens: t.input_tokens + (c.usage ? c.usage.prompt_tokens : 0),\n  output_tokens: t.output_tokens + (c.usage ? c.usage.completion_tokens : 0),\n  cost_usd: +(t.cost_usd + cost(c.usage)).toFixed(6) }), { input_tokens: 0, output_tokens: 0, cost_usd: 0 });\n\nconst latencyMs = endedAt - route.receivedAt;\nconst traceId = String($execution.id) + '-' + route.receivedAt;\nconst iso = ms => new Date(ms).toISOString();\nconst metadata = { intent: route.intent, agent: agentCall ? agentCall.name : 'none', route_method: route.routeMethod,\n  route_reason: route.routeReason, router_keyword_agreement: route.routerAgreement, output_status: outputStatus, refused,\n  grounding_check: groundingCheck, grounding_flags: flags, task_ids_cited: mentionedTasks, risk_ids_cited: mentionedRisks,\n  latency_ms: latencyMs, ...totals, model: 'gpt-4o-mini', n8n_execution_id: String($execution.id) };\n\nconst batch = [{ id: traceId + '-trace', timestamp: iso(endedAt), type: 'trace-create',\n  body: { id: traceId, name: 'mira-' + route.intent, sessionId: route.sessionId, input: route.chatInput, output,\n          tags: ['mira', route.intent, outputStatus, 'grounding_' + groundingCheck.toLowerCase()], metadata } }];\nfor (const c of calls) {\n  if (!c.request) continue;\n  const u = c.usage;\n  batch.push({ id: traceId + '-' + c.name, timestamp: iso(c.endedAt || endedAt), type: 'generation-create',\n    body: { id: traceId + '-' + c.name, traceId, name: c.name, model: 'gpt-4o-mini',\n      modelParameters: { temperature: c.request.temperature, max_tokens: c.request.max_tokens },\n      startTime: iso(c.startedAt), endTime: iso(c.endedAt || endedAt),\n      input: c.request.messages, output: c.output,\n      level: c.error ? 'ERROR' : 'DEFAULT', statusMessage: c.error || undefined,\n      usage: u ? { input: u.prompt_tokens, output: u.completion_tokens, total: u.total_tokens, unit: 'TOKENS' } : undefined,\n      usageDetails: u ? { input: u.prompt_tokens, output: u.completion_tokens, total: u.total_tokens } : undefined,\n      costDetails: u ? { input: +(u.prompt_tokens * PRICE_IN / 1e6).toFixed(8), output: +(u.completion_tokens * PRICE_OUT / 1e6).toFixed(8), total: cost(u) } : undefined } });\n}\nbatch.push({ id: traceId + '-score-grounding', timestamp: iso(endedAt), type: 'score-create',\n  body: { id: traceId + '-score-grounding', traceId, name: 'grounding_check', value: groundingCheck === 'PASS' ? 1 : 0,\n          comment: flags.join('; ') || 'All cited IDs exist in source data' } });\nbatch.push({ id: traceId + '-score-router', timestamp: iso(endedAt), type: 'score-create',\n  body: { id: traceId + '-score-router', traceId, name: 'router_keyword_agreement', value: route.routerAgreement ? 1 : 0 } });\n\nreturn [{ json: { output, metadata, langfuse_payload: { batch } } }];\n"
+      },
+      "id": "587a8ae2-2f33-4c3b-9054-c8d4f5dbe5ad",
+      "name": "Guardrail & Trace",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://us.cloud.langfuse.com/api/public/ingestion",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.langfuse_payload) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "67da75b4-4fd1-4c1a-8cca-246ecbeda952",
+      "name": "Send Trace to Langfuse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1860,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Return only the answer to the chat (trace data stays in the execution log / Langfuse).\nconst r = $('Guardrail & Trace').first().json;\nreturn [{ json: { output: r.output, metadata: r.metadata } }];"
+      },
+      "id": "c330d914-f067-40ac-93cd-ee0d2cdaa319",
+      "name": "Final Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Mira \u2013 Orchestrated Workflow (v2, traced)\n**Pattern:** Router / Dispatcher\n\n**OpenAI:** on the 6 *(gpt-4o-mini)* HTTP nodes, Credential Type = **OpenAI** \u2192 select your existing OpenAI credential.\n\n**Langfuse:** on *Send Trace to Langfuse* create a **Basic Auth** credential:\n- User = Langfuse **public key** (pk-lf-\u2026)\n- Password = **secret key** (sk-lf-\u2026)\n\nRegion: URL is set to US `us.cloud.langfuse.com`.\n\nThen Save \u2192 **Open chat** \u2192 run T1\u2013T12.",
+        "height": 500,
+        "width": 440,
+        "color": 4
+      },
+      "id": "ae1998a4-a8c6-4839-92e9-8e73cc54e390",
+      "name": "Note \u2013 Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Grounding & observability\n- Orchestrator only classifies (JSON mode, temp 0) with keyword fallback.\n- Code nodes compute counts, dates and scope **before** any LLM call.\n- Agents refuse vague input (sufficiency check).\n- **Guardrail & Trace** verifies every task/risk ID and sprint scope.\n- Each request = 1 Langfuse trace with a generation per LLM call (tokens, cost, latency) and 2 scores.\n- Report date fixed at **2026-04-24**.",
+        "height": 420,
+        "width": 460,
+        "color": 5
+      },
+      "id": "bfbccf22-1b73-496a-af9f-f5fc84df5bc0",
+      "name": "Note \u2013 Design",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        -560
+      ]
+    }
+  ],
+  "connections": {
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Orchestrator Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Orchestrator Call": {
+      "main": [
+        [
+          {
+            "node": "Orchestrator (gpt-4o-mini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orchestrator (gpt-4o-mini)": {
+      "main": [
+        [
+          {
+            "node": "Parse & Validate Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Validate Intent": {
+      "main": [
+        [
+          {
+            "node": "Route to Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route to Agent": {
+      "main": [
+        [
+          {
+            "node": "Prepare Planner Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Risk Assessor Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Status Reporter Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Milestone Tracker Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Stakeholder Update Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unsupported Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Planner Call": {
+      "main": [
+        [
+          {
+            "node": "Planner Agent (gpt-4o-mini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planner Agent (gpt-4o-mini)": {
+      "main": [
+        [
+          {
+            "node": "Guardrail & Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Risk Assessor Call": {
+      "main": [
+        [
+          {
+            "node": "Risk Assessor Agent (gpt-4o-mini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Risk Assessor Agent (gpt-4o-mini)": {
+      "main": [
+        [
+          {
+            "node": "Guardrail & Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Status Reporter Call": {
+      "main": [
+        [
+          {
+            "node": "Status Reporter Agent (gpt-4o-mini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status Reporter Agent (gpt-4o-mini)": {
+      "main": [
+        [
+          {
+            "node": "Guardrail & Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Milestone Tracker Call": {
+      "main": [
+        [
+          {
+            "node": "Milestone Tracker Agent (gpt-4o-mini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Milestone Tracker Agent (gpt-4o-mini)": {
+      "main": [
+        [
+          {
+            "node": "Guardrail & Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Stakeholder Update Call": {
+      "main": [
+        [
+          {
+            "node": "Stakeholder Update Agent (gpt-4o-mini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stakeholder Update Agent (gpt-4o-mini)": {
+      "main": [
+        [
+          {
+            "node": "Guardrail & Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unsupported Request": {
+      "main": [
+        [
+          {
+            "node": "Guardrail & Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardrail & Trace": {
+      "main": [
+        [
+          {
+            "node": "Send Trace to Langfuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Trace to Langfuse": {
+      "main": [
+        [
+          {
+            "node": "Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
